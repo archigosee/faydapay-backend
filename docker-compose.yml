@@ -1,0 +1,12 @@
+version: "3.8"
+services:
+  vault:
+    image: hashicorp/vault:latest
+    container_name: faydapay-vault
+    ports:
+      - "8200:8200"
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: "fayda-root-token" # For dev only!
+      VAULT_ADDR: "http://0.0.0.0:8200"
+    cap_add:
+      - IPC_LOCK
