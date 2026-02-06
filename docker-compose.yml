@@ -10,3 +10,18 @@ services:
       VAULT_ADDR: "http://0.0.0.0:8200"
     cap_add:
       - IPC_LOCK
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: faydapay-db
+    environment:
+      POSTGRES_USER: fayda_admin
+      POSTGRES_PASSWORD: fayda_password # In production, move this to Vault!
+      POSTGRES_DB: faydapay
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

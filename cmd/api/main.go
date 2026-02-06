@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"log"
 	"net/http"
@@ -9,33 +11,35 @@ import (
 	"time"
 
 	"github.com/archigosee/faydapay-backend/internal/auth"
+	"github.com/archigosee/faydapay-backend/internal/domain"
 	"github.com/archigosee/faydapay-backend/internal/storage"
+	"github.com/google/uuid"
 	"github.com/joho/godotenv"
 )
 
 func main() {
-	// 0. Load .env file
+	// Load environment variables; fail-safe for containerized environments
 	if err := godotenv.Load(); err != nil {
-		log.Println("No .env file found")
+		log.Println("No .env file found; assuming environment variables are injected")
 	}
 
-	// 1. Initialize Vault
+	// Initialize Vault client for secret management
 	vault, err := storage.NewVaultClient()
 	if err != nil {
-		log.Fatalf("❌ Security Failure: %v", err)
+		log.Fatalf("Fatal: Vault client initialization failed: %v", err)
 	}
 
-	// 2. Test fetching the key at startup (Fail-Fast principle)
+	// Verify Vault connectivity and key access (Fail-Fast)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	_, err = vault.GetFaydaPrivateKey(ctx)
 	if err != nil {
-		log.Fatalf("❌ Vault Key Retrieval Failed: %v", err)
+		log.Fatalf("Fatal: Failed to retrieve private key from Vault: %v", err)
 	}
-	fmt.Println("✅ Securely connected to Vault and verified Private Key access.")
+	fmt.Println("Secure connection to Vault established")
 
-	// 3. Initialize OIDC Service
+	// Configure OIDC service
 	oidcService := &auth.OIDCService{
 		ClientID:     os.Getenv("FAYDA_CLIENT_ID"),
 		TokenURL:     os.Getenv("FAYDA_TOKEN_URL"),
@@ -44,27 +48,83 @@ func main() {
 		VaultService: vault,
 	}
 
-	// 4. Register Routes
-	// Login: Redirects user to Fayda
+	// Initialize database connection
+	// Note: Credentials should be managed via Vault in production environments
+	dbHost := os.Getenv("DB_HOST")
+	if dbHost == "" {
+		dbHost = "localhost"
+	}
+	connStr := fmt.Sprintf("host=%s port=5432 user=%s password=%s dbname=%s sslmode=disable",
+		dbHost,
+		os.Getenv("POSTGRES_USER"),
+		os.Getenv("POSTGRES_PASSWORD"),
+		os.Getenv("POSTGRES_DB"),
+	)
+
+	userRepo, err := storage.NewPostgresRepo(connStr)
+	if err != nil {
+		log.Fatalf("❌ Database Connection Failed: %v", err)
+	}
+	log.Println("✅ Connected to PostgreSQL Database")
+
+	// Register HTTP handlers
+	// Login: Initiates OIDC flow via Fayda
 	http.HandleFunc("/v1/auth/login", func(w http.ResponseWriter, r *http.Request) {
-		// In production, use state to prevent CSRF
-		authURL := fmt.Sprintf("%s?client_id=%s&response_type=code&scope=openid profile address&redirect_uri=%s&state=random_string",
+		// Generate random state for CSRF protection
+		state, err := generateRandomState()
+		if err != nil {
+			http.Error(w, "Failed to generate state", http.StatusInternalServerError)
+			return
+		}
+
+		// Save state in a secure cookie
+		http.SetCookie(w, &http.Cookie{
+			Name:     "oauth_state",
+			Value:    state,
+			Expires:  time.Now().Add(10 * time.Minute),
+			HttpOnly: true,
+			// Secure:   true, // Uncomment in production (HTTPS)
+		})
+
+		authURL := fmt.Sprintf("%s?client_id=%s&response_type=code&scope=openid profile address&redirect_uri=%s&state=%s",
 			os.Getenv("FAYDA_AUTH_URL"),
 			os.Getenv("FAYDA_CLIENT_ID"),
 			os.Getenv("FAYDA_REDIRECT_URI"),
+			state,
 		)
 		http.Redirect(w, r, authURL, http.StatusTemporaryRedirect)
 	})
 
 	// Callback: Exchanges code for token
 	http.HandleFunc("/v1/auth/callback", func(w http.ResponseWriter, r *http.Request) {
+		// 1. CSRF Validation
+		stateCookie, err := r.Cookie("oauth_state")
+		if err != nil {
+			http.Error(w, "State cookie missing", http.StatusBadRequest)
+			return
+		}
+
+		queryState := r.URL.Query().Get("state")
+		if queryState != stateCookie.Value {
+			http.Error(w, "Invalid state (CSRF detected)", http.StatusForbidden)
+			return
+		}
+
+		// Clear the cookie
+		http.SetCookie(w, &http.Cookie{
+			Name:     "oauth_state",
+			Value:    "",
+			Expires:  time.Unix(0, 0),
+			HttpOnly: true,
+		})
+
 		code := r.URL.Query().Get("code")
 		if code == "" {
 			http.Error(w, "No code provided", http.StatusBadRequest)
 			return
 		}
 
-		// Exchange code for token securely using Vault-signed assertion
+		// 2. Exchange code for token securely using Vault-signed assertion
 		token, err := oidcService.ExchangeCodeForToken(r.Context(), code)
 		if err != nil {
 			log.Printf("Auth Error: %v", err)
@@ -72,9 +132,56 @@ func main() {
 			return
 		}
 
-		fmt.Fprintf(w, "Success! You are now verified. Access Token: %s", token)
+		// 3. Fetch real user data from Fayda
+		faydaUser, err := oidcService.GetUserInfo(r.Context(), token)
+		if err != nil {
+			log.Printf("User Info Error: %v", err)
+			http.Error(w, "Failed to fetch profile", http.StatusInternalServerError)
+			return
+		}
+
+		// User Onboarding & Verification
+		// Idempotent check: Retrieved existing user or provision new record
+		existingUser, err := userRepo.GetByFaydaSub(r.Context(), faydaUser.Sub)
+		if err != nil {
+			log.Printf("Database Error: %v", err)
+			http.Error(w, "Database error", http.StatusInternalServerError)
+			return
+		}
+
+		if existingUser == nil {
+			newUser := &domain.User{
+				ID:         uuid.New().String(),
+				FaydaSub:   faydaUser.Sub,
+				FullName:   faydaUser.FullName,
+				VerifiedAt: time.Now(),
+			}
+
+			// Persist new user with strict data minimization
+			err = userRepo.Create(r.Context(), newUser)
+			if err != nil {
+				log.Printf("Failed to create user record: %v", err)
+				http.Error(w, "Database error", http.StatusInternalServerError)
+				return
+			}
+			log.Printf("New User Onboarded: %s", newUser.FullName)
+		} else {
+			log.Printf("User Return: %s", existingUser.FullName)
+		}
+
+		fmt.Fprintf(w, "Welcome to FaydaPay, %s! Your KYC is complete. You are legally onboarded.", faydaUser.FullName)
+		log.Printf("[AUDIT] Verified User: %s (Sub: %s)", faydaUser.FullName, faydaUser.Sub)
 	})
 
 	log.Println("🚀 FaydaPay Backend starting on :8080...")
 	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+
+func generateRandomState() (string, error) {
+	b := make([]byte, 32)
+	_, err := rand.Read(b)
+	if err != nil {
+		return "", err
+	}
+	return base64.URLEncoding.EncodeToString(b), nil
 }

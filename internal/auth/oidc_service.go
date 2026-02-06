@@ -112,3 +112,41 @@ func (s *OIDCService) generateClientAssertion(ctx context.Context) (string, erro
 	// Sign with the Private Key retrieved from Vault
 	return token.SignedString(privateKey)
 }
+
+// FaydaUser represents the demographic data returned by Fayda
+type FaydaUser struct {
+	Sub       string `json:"sub"` // Pairwise identifier (Unique ID)
+	FullName  string `json:"name"`
+	Gender    string `json:"gender"`
+	Birthdate string `json:"birthdate"`
+	Picture   string `json:"picture"` // Base64 or URL of the National ID photo
+}
+
+// GetUserInfo fetches the user's profile using the access token
+func (s *OIDCService) GetUserInfo(ctx context.Context, accessToken string) (*FaydaUser, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", s.UserInfoURL, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	// Important: The Token is your "Key" to the user's data
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("userinfo request failed with status: %d", resp.StatusCode)
+	}
+
+	var user FaydaUser
+	if err := json.NewDecoder(resp.Body).Decode(&user); err != nil {
+		return nil, fmt.Errorf("failed to decode userinfo: %w", err)
+	}
+
+	return &user, nil
+}

@@ -1,0 +1,132 @@
+================================================================================
+                               FAYDAPAY BACKEND
+                   The Financial Bridge to Ethiopian National ID
+================================================================================
+
+1. PROJECT OVERVIEW
+-------------------
+FaydaPay is a fintech backend service designed to strictly comply with the Ethiopian 
+Personal Data Protection Proclamation (1321/2024). It serves as a secure "Financial Bridge" 
+connecting financial services to the implementation of the National ID (Fayda).
+
+Our core mission is NOT just "payments"—it is Regulatory Transformation. We prove that 
+fintechs can verify identity without becoming a liability by storing excessive personal data.
+
+2. CORE PHILOSOPHY & COMPLIANCE
+-------------------------------
+A. Data Sovereignty
+   - Data stays in Ethiopia. We use local database instances (simulated via Docker volumes) 
+     and prepare for deployment on sovereign clouds (e.g., Ethio-Telecom Wuchale).
+
+B. Data Minimization (Article 50)
+   - We are LEGALLY bound to minimize data.
+   - We do NOT store biometric data.
+   - We do NOT store the 12-digit PIN.
+   - We ONLY store: `FaydaSub` (an opaque ID), `FullName` (for greeting), and `VerifiedAt`.
+
+C. Security First
+   - Secrets are managed by HashiCorp Vault, not hardcoded.
+   - Authentication is handled via OpenID Connect (OIDC) with the National ID system (Mosaic).
+
+3. ARCHITECTURE
+---------------
+We follow "Clean Architecture" to decouple our business rules from external technologies.
+
+[ Infrastructure Layer ] -> [ Interface Adapters ] -> [ Application Business Rules ] -> [ Enterprise Business Rules ]
+( Docker / Postgres )       ( Repositories )          ( Use Cases )                 ( Domain Entities )
+
+- External: Docker, PostgreSQL, Vault
+- Adapters: internal/storage (Postgres implementation)
+- Business: internal/domain (User struct, Interfaces)
+- Transport: cmd/api (HTTP Handlers)
+
+4. TECHNOLOGY STACK
+-------------------
+- **Language**: Go (Golang) 1.25+ - Chosen for type safety, concurrency, and performance.
+- **Database**: PostgreSQL 16 Alpine - Production-grade, ACID compliant, strong typing.
+- **Security**: HashiCorp Vault - Secret management.
+- **Auth**: OIDC (Fayda/Mosip) - Identity verification.
+- **Orchestration**: Docker Compose - Local production simulation.
+- **Migrations**: golang-migrate - Version controlled database schema changes.
+
+5. CODEBASE DEEP DIVE (WHAT & WHY)
+----------------------------------
+
+A. The Domain (`internal/domain/user.go`)
+   --------------------------------------
+   This is the "Brain". It defines WHAT a User is, regardless of the database.
+   
+   type User struct {
+       ID         string    `json:"id"`        // System-internal UUID
+       FaydaSub   string    `json:"fayda_sub"` // OIDC Subject Identifier (Persisted instead of raw National ID)
+       FullName   string    `json:"full_name"`
+       VerifiedAt time.Time `json:"verified_at"`
+   }
+   
+   *WHY*: This strictly enforces Data Minimization. If a developer tries to add "PhoneNumber" 
+   here without approval, it forces a conversation about compliance.
+
+B. The Storage (`internal/storage/postgres.go`)
+   --------------------------------------------
+   This is the "Muscle". It implements the `UserRepository` interface using PostgreSQL.
+   
+   - **Repository Pattern**: Allows us to swap Postgres for Oracle/MySQL without changing business logic.
+   - **Mandatory Logging**: Complies with Proclamation Article 50 (Duty to keep logs).
+     `log.Printf("[AUDIT] User Created: %s...", u.ID)`
+     Every read/write is audited.
+
+C. The Entry Point (`cmd/api/main.go`)
+   -----------------------------------
+   This is the "Nervous System". It connects everything.
+   
+   1. **Configuration**: Loads environment variables (Fail-safe).
+   2. **Security**: Initializes Vault client for strict secret management.
+   3. **Persistence**: Establishes PostgreSQL connection.
+   4. **OIDC Flow**:
+      - `/login`: Initiates OIDC flow.
+      - `/callback`: Validates CSRF, exchanges token, retrieves identity.
+   5. **Onboarding Logic**:
+      - Idempotent Verification.
+      - Persists new users with strict data minimization.
+      - Audits every access event.
+
+D. Infrastructure (`docker-compose.yml`)
+   -------------------------------------
+   Defines our world.
+   - `vault`: Holds secrets.
+   - `postgres`: Holds data (persistently via `volumes`).
+   
+E. Migrations (`migrations/`)
+   --------------------------
+   Defines the shape of our data over time.
+   - `000001_create_users_table.up.sql`: Sets up the schema.
+   - *WHY*: Ensures every developer (and production) has the EXACT same database structure.
+
+6. HOW TO RUN THIS PROJECT (FOR THE NEXT DEV)
+---------------------------------------------
+
+Step 1: Start Infrastructure
+$ docker-compose up -d
+
+Step 2: Apply Migrations (One-time setup)
+$ docker run -v //$(pwd)/migrations://migrations --network faydapay-backend_default \
+  migrate/migrate -path=//migrations/ \
+  -database "postgres://fayda_admin:fayda_password@faydapay-db:5432/faydapay?sslmode=disable" up
+
+Step 3: Run the App
+$ go run cmd/api/main.go
+
+Step 4: Verify
+- Visit http://localhost:8080/v1/auth/login
+- Check logs for [AUDIT] entries.
+
+7. FUTURE ROADMAP
+-----------------
+- **Loan Eligibility Engine**: Build the logic to verify creditworthiness using the verified ID.
+- **Production Deployment**: Move to Ethio-Telecom Cloud.
+- **Vault Integration**: Fully move DB credentials from environment variables to Vault dynamic secrets.
+
+================================================================================
+Successfully Handed Over.
+Property of FaydaPay Engineering Team.
+================================================================================

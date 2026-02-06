@@ -1,18 +1,23 @@
 package domain
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
-// User represents a verified person in the FaydaPay ecosystem
+// User represents a verified citizen entity
+// Compliance: Enforces data minimization principles per Article 50 (Proclamation 1321/2024)
 type User struct {
-    ID        string    `json:"id"`         // Internal Unique ID
-    FaydaID   string    `json:"fayda_id"`   // The 12-digit FIN
-    FullName  string    `json:"full_name"`
-    Verified  bool      `json:"is_verified"`
-    CreatedAt time.Time `json:"created_at"`
+	ID         string    `json:"id"`        // System-internal UUID
+	FaydaSub   string    `json:"fayda_sub"` // OIDC Subject Identifier (Persisted instead of raw National ID)
+	FullName   string    `json:"full_name"`
+	VerifiedAt time.Time `json:"verified_at"`
 }
 
-// UserRepo defines how we talk to the database (without choosing the DB yet!)
-type UserRepo interface {
-    Create(user *User) error
-    GetByFaydaID(id string) (*User, error)
+// UserRepository is the "Contract" for any database we use
+type UserRepository interface {
+	// Create persists a new verified user
+	Create(ctx context.Context, user *User) error
+	// GetByFaydaSub retrieves a user by their Fayda Subject ID
+	GetByFaydaSub(ctx context.Context, sub string) (*User, error)
 }
