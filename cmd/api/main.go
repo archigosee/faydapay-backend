@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -11,8 +12,10 @@ import (
 	"time"
 
 	"github.com/archigosee/faydapay-backend/internal/auth"
+	"github.com/archigosee/faydapay-backend/internal/credit"
 	"github.com/archigosee/faydapay-backend/internal/domain"
 	"github.com/archigosee/faydapay-backend/internal/storage"
+	"github.com/archigosee/faydapay-backend/internal/transport"
 	"github.com/google/uuid"
 	"github.com/joho/godotenv"
 )
@@ -67,9 +70,16 @@ func main() {
 	}
 	log.Println("✅ Connected to PostgreSQL Database")
 
+	// Initialize Credit Scoring Engine
+	telecomMock := &credit.MockTelecomProvider{}
+	scoreEngine := &credit.ScoreEngine{Telecom: telecomMock}
+
+	// Initialize ServeMux (Router)
+	mux := http.NewServeMux()
+
 	// Register HTTP handlers
 	// Login: Initiates OIDC flow via Fayda
-	http.HandleFunc("/v1/auth/login", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v1/auth/login", func(w http.ResponseWriter, r *http.Request) {
 		// Generate random state for CSRF protection
 		state, err := generateRandomState()
 		if err != nil {
@@ -95,8 +105,29 @@ func main() {
 		http.Redirect(w, r, authURL, http.StatusTemporaryRedirect)
 	})
 
+	// Credit Score Endpoint: Calculates eligibility based on alternative data
+	mux.HandleFunc("/v1/credit/score", func(w http.ResponseWriter, r *http.Request) {
+		sub := r.URL.Query().Get("sub")
+		if sub == "" {
+			http.Error(w, "Query parameter 'sub' is required", http.StatusBadRequest)
+			return
+		}
+
+		profile, err := scoreEngine.CalculateScore(r.Context(), sub)
+		if err != nil {
+			log.Printf("Scoring Error: %v", err)
+			http.Error(w, "Internal scoring error", http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(profile); err != nil {
+			log.Printf("Encoding Error: %v", err)
+		}
+	})
+
 	// Callback: Exchanges code for token
-	http.HandleFunc("/v1/auth/callback", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v1/auth/callback", func(w http.ResponseWriter, r *http.Request) {
 		// 1. CSRF Validation
 		stateCookie, err := r.Cookie("oauth_state")
 		if err != nil {
@@ -173,8 +204,12 @@ func main() {
 		log.Printf("[AUDIT] Verified User: %s (Sub: %s)", faydaUser.FullName, faydaUser.Sub)
 	})
 
-	log.Println("🚀 FaydaPay Backend starting on :8080...")
-	log.Fatal(http.ListenAndServe(":8080", nil))
+	// Wrap the router in middleware (Recovery outermost)
+	// Compliance: Ensure 100% of requests are logged
+	secureHandler := transport.RecoveryMiddleware(transport.LoggingMiddleware(mux))
+
+	log.Println("🚀 FaydaPay Backend Hardened & Starting on :8080...")
+	log.Fatal(http.ListenAndServe(":8080", secureHandler))
 }
 
 func generateRandomState() (string, error) {

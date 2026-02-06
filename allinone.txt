@@ -75,28 +75,45 @@ B. The Storage (`internal/storage/postgres.go`)
      `log.Printf("[AUDIT] User Created: %s...", u.ID)`
      Every read/write is audited.
 
-C. The Entry Point (`cmd/api/main.go`)
+C. The Logic (`internal/credit/engine.go`)
+   ---------------------------------------
+   This is the "Heart". It calculates creditworthiness based on alternative data.
+   
+   - **Mock Provider**: Simulates Ethio-Telecom API with deterministic seeding (consistent for demos).
+   - **Score Engine**: Computes `CreditLimit = Score * 100 ETB`.
+   - **Data Provider Interface**: Allows easy swapping of the mock for the real API.
+
+D. The Entry Point (`cmd/api/main.go`)
    -----------------------------------
    This is the "Nervous System". It connects everything.
    
    1. **Configuration**: Loads environment variables (Fail-safe).
    2. **Security**: Initializes Vault client for strict secret management.
    3. **Persistence**: Establishes PostgreSQL connection.
-   4. **OIDC Flow**:
+   4. **Router**: Uses `ServeMux` wrapped in **Hardened Middleware**.
+   5. **OIDC Flow**:
       - `/login`: Initiates OIDC flow.
       - `/callback`: Validates CSRF, exchanges token, retrieves identity.
-   5. **Onboarding Logic**:
+   6. **Credit Scoring**:
+      - `/v1/credit/score`: Calculates and returns FaydaScore.
+   7. **Onboarding Logic**:
       - Idempotent Verification.
       - Persists new users with strict data minimization.
       - Audits every access event.
 
-D. Infrastructure (`docker-compose.yml`)
+E. The Shield (`internal/transport/middleware.go`)
+   -----------------------------------------------
+   This is the "Immune System".
+   - **LoggingMiddleware**: Records METHOD, PATH, DURATION, IP for NBE compliance.
+   - **RecoveryMiddleware**: Catches panics to prevent server crashes (High Availability).
+
+F. Infrastructure (`docker-compose.yml`)
    -------------------------------------
    Defines our world.
    - `vault`: Holds secrets.
    - `postgres`: Holds data (persistently via `volumes`).
    
-E. Migrations (`migrations/`)
+G. Migrations (`migrations/`)
    --------------------------
    Defines the shape of our data over time.
    - `000001_create_users_table.up.sql`: Sets up the schema.

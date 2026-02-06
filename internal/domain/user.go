@@ -21,3 +21,9 @@ type UserRepository interface {
 	// GetByFaydaSub retrieves a user by their Fayda Subject ID
 	GetByFaydaSub(ctx context.Context, sub string) (*User, error)
 }
+
+// DataProvider defines the interface for fetching alternative credit data
+// Compliance: Abstracted to allow swapping Ethio-Telecom for other providers
+type DataProvider interface {
+	GetActivityHistory(ctx context.Context, sub string) (float64, error)
+}
