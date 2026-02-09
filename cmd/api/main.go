@@ -16,6 +16,7 @@ import (
 	"github.com/archigosee/faydapay-backend/internal/domain"
 	"github.com/archigosee/faydapay-backend/internal/storage"
 	"github.com/archigosee/faydapay-backend/internal/transport"
+	"github.com/archigosee/faydapay-backend/internal/verification"
 	"github.com/google/uuid"
 	"github.com/joho/godotenv"
 )
@@ -71,8 +72,18 @@ func main() {
 	log.Println("✅ Connected to PostgreSQL Database")
 
 	// Initialize Credit Scoring Engine
+	// Initialize Credit Scoring Engine
 	telecomMock := &credit.MockTelecomProvider{}
-	scoreEngine := &credit.ScoreEngine{Telecom: telecomMock}
+	scoreEngine := &credit.ScoreEngine{
+		Telecom:   telecomMock,
+		Utilities: telecomMock, // Reusing mock for now
+	}
+
+	// Initialize B2B Verification Service
+	b2bService := &verification.B2BService{
+		UserRepo:    userRepo,
+		ScoreEngine: scoreEngine,
+	}
 
 	// Initialize ServeMux (Router)
 	mux := http.NewServeMux()
@@ -123,6 +134,32 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(profile); err != nil {
 			log.Printf("Encoding Error: %v", err)
+		}
+	})
+
+	// B2B Verification Endpoint (Revenue Gateway)
+	mux.HandleFunc("/v1/b2b/verify", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		var req domain.VerificationRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid request", http.StatusBadRequest)
+			return
+		}
+
+		res, err := b2bService.VerifyUser(r.Context(), req)
+		if err != nil {
+			log.Printf("B2B Verification Error: %v", err)
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(res); err != nil {
+			log.Printf("B2B Encoding Error: %v", err)
 		}
 	})
 

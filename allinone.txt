@@ -77,13 +77,24 @@ B. The Storage (`internal/storage/postgres.go`)
 
 C. The Logic (`internal/credit/engine.go`)
    ---------------------------------------
-   This is the "Heart". It calculates creditworthiness based on alternative data.
+   This is the "Heart". It calculates creditworthiness using **Concurrent Go Routines**.
    
-   - **Mock Provider**: Simulates Ethio-Telecom API with deterministic seeding (consistent for demos).
-   - **Score Engine**: Computes `CreditLimit = Score * 100 ETB`.
-   - **Data Provider Interface**: Allows easy swapping of the mock for the real API.
+   - **Concurrency**: Uses `errgroup` to fetch Telecom and Utility data in parallel.
+     - *Why*: Reduces latency (Wait time = max(Telco, Utility) instead of sum).
+     - *Fail-Fast*: If one provider fails, the whole request cancels immediately.
+   - **Weighted Scoring**: 70% Telecom + 30% Utility.
+   - **Data Provider Interface**: Abstraction for easy swapping/mocking.
 
-D. The Entry Point (`cmd/api/main.go`)
+D. The Product (`internal/verification/service.go`)
+   --------------------------------------------------
+   This is the "Revenue Generator". It monetizes the verified identity.
+   
+   - **B2B Service**: Verifies users for third-party banks.
+   - **Revenue Log**: `log.Printf("[REVENUE] Billable Verification...")`
+     - Tracks every 10 ETB fee.
+   - **Recommendation Engine**: Converts raw scores into business decisions ("PRIME_BORROWER").
+
+E. The Entry Point (`cmd/api/main.go`)
    -----------------------------------
    This is the "Nervous System". It connects everything.
    
@@ -96,28 +107,38 @@ D. The Entry Point (`cmd/api/main.go`)
       - `/callback`: Validates CSRF, exchanges token, retrieves identity.
    6. **Credit Scoring**:
       - `/v1/credit/score`: Calculates and returns FaydaScore.
-   7. **Onboarding Logic**:
+
+   7. **B2B Revenue**:
+      - `/v1/b2b/verify`: The 10 ETB endpoint for banks. Checks existence + score.
+   8. **Onboarding Logic**:
       - Idempotent Verification.
       - Persists new users with strict data minimization.
       - Audits every access event.
 
-E. The Shield (`internal/transport/middleware.go`)
+F. The Shield (`internal/transport/middleware.go`)
    -----------------------------------------------
    This is the "Immune System".
    - **LoggingMiddleware**: Records METHOD, PATH, DURATION, IP for NBE compliance.
    - **RecoveryMiddleware**: Catches panics to prevent server crashes (High Availability).
 
-F. Infrastructure (`docker-compose.yml`)
+G. Infrastructure (`docker-compose.yml`)
    -------------------------------------
    Defines our world.
    - `vault`: Holds secrets.
    - `postgres`: Holds data (persistently via `volumes`).
    
-G. Migrations (`migrations/`)
+H. Migrations (`migrations/`)
    --------------------------
    Defines the shape of our data over time.
    - `000001_create_users_table.up.sql`: Sets up the schema.
    - *WHY*: Ensures every developer (and production) has the EXACT same database structure.
+
+I. The Proof (`internal/credit/engine_test.go`)
+   --------------------------------------------
+   This is the "Integrity".
+   - **Unit Tests**: Validates the scoring algorithm deteministically.
+   - **Compliance**: Proves fairness and consistency to NBE regulators.
+   - `go test ./...` guarantees the financial engine works as advertised.
 
 6. HOW TO RUN THIS PROJECT (FOR THE NEXT DEV)
 ---------------------------------------------
@@ -136,6 +157,11 @@ $ go run cmd/api/main.go
 Step 4: Verify
 - Visit http://localhost:8080/v1/auth/login
 - Check logs for [AUDIT] entries.
+
+Step 5: Test B2B Verification (Revenue Event)
+$ curl -X POST -H "Content-Type: application/json" \
+  -d '{"fayda_sub":"<YOUR_SUB>","bank_id":"CBE-001","request_id":"REQ-123"}' \
+  http://localhost:8080/v1/b2b/verify
 
 7. FUTURE ROADMAP
 -----------------

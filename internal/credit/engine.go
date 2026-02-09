@@ -5,10 +5,12 @@ import (
 	"time"
 
 	"github.com/archigosee/faydapay-backend/internal/domain"
+	"golang.org/x/sync/errgroup" // The "Senior" way to handle parallel tasks
 )
 
 type ScoreEngine struct {
-	Telecom domain.DataProvider
+	Telecom   domain.DataProvider
+	Utilities domain.DataProvider
 }
 
 type ScoreProfile struct {
@@ -19,14 +21,32 @@ type ScoreProfile struct {
 }
 
 func (e *ScoreEngine) CalculateScore(ctx context.Context, sub string) (*ScoreProfile, error) {
-	// Fetch simulated history
-	usage, err := e.Telecom.GetActivityHistory(ctx, sub)
-	if err != nil {
+	// 1. Create a group that handles errors and context cancellation
+	g, ctx := errgroup.WithContext(ctx)
+
+	var telcoUsage, utilUsage float64
+
+	// 2. Fetch Telecom data in the background
+	g.Go(func() error {
+		var err error
+		telcoUsage, err = e.Telecom.GetActivityHistory(ctx, sub)
+		return err
+	})
+
+	// 3. Fetch Utility data in the background (Simulated)
+	g.Go(func() error {
+		var err error
+		utilUsage, err = e.Utilities.GetActivityHistory(ctx, sub)
+		return err
+	})
+
+	// 4. Wait for both to finish. If ANY fails, err is returned immediately.
+	if err := g.Wait(); err != nil {
 		return nil, err
 	}
 
-	// Logic: Base score 300 + usage value
-	finalScore := 300 + int(usage)
+	// 5. Final Calculation (Weighted: 70% Telecom, 30% Utilities)
+	finalScore := 300 + int((telcoUsage*0.7)+(utilUsage*0.3))
 	if finalScore > 850 {
 		finalScore = 850
 	}
