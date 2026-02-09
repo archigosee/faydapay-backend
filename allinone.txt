@@ -138,7 +138,15 @@ I. The Proof (`internal/credit/engine_test.go`)
    This is the "Integrity".
    - **Unit Tests**: Validates the scoring algorithm deteministically.
    - **Compliance**: Proves fairness and consistency to NBE regulators.
+   - **Compliance**: Proves fairness and consistency to NBE regulators.
    - `go test ./...` guarantees the financial engine works as advertised.
+
+J. The Handshake (`web/templates/index.html`)
+   ------------------------------------------
+   This is the "Trust-First" Interface.
+   - **Visual Trust**: Uses official Fayda branding colors.
+   - **Consent**: Explicit "Login" button satisfies Article 16 (Consent).
+   - **OIDC Trigger**: Initiates the secure flow to the National ID portal.
 
 6. HOW TO RUN THIS PROJECT (FOR THE NEXT DEV)
 ---------------------------------------------
@@ -155,7 +163,8 @@ Step 3: Run the App
 $ go run cmd/api/main.go
 
 Step 4: Verify
-- Visit http://localhost:8080/v1/auth/login
+- Visit http://localhost:8080 to see the "Handshake" Landing Page.
+- Click "Login with Fayda ID" to test the OIDC redirect.
 - Check logs for [AUDIT] entries.
 
 Step 5: Test B2B Verification (Revenue Event)

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FaydaPay | Secure Identity Handshake</title>
+    <style>
+        :root { --fayda-blue: #1a4a8e; --fayda-green: #2ecc71; }
+        body { font-family: 'Inter', sans-serif; display: flex; justify-content: center; 
+               align-items: center; height: 100vh; background: #f4f7f6; margin: 0; }
+        .card { background: white; padding: 2.5rem; border-radius: 12px; 
+                box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center; max-width: 400px; }
+        h1 { color: var(--fayda-blue); margin-bottom: 0.5rem; }
+        p { color: #666; margin-bottom: 2rem; line-height: 1.5; }
+        .btn-fayda { 
+            background: var(--fayda-blue); color: white; padding: 12px 24px; 
+            border: none; border-radius: 6px; font-weight: bold; cursor: pointer;
+            text-decoration: none; display: inline-block; transition: transform 0.2s;
+        }
+        .btn-fayda:hover { transform: translateY(-2px); background: #153a6f; }
+        .footer { margin-top: 1.5rem; font-size: 0.8rem; color: #999; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>FaydaPay</h1>
+        <p>Your Financial Passport to Ethiopia. Log in using your <b>National ID (Fayda)</b> to access micro-loans and credit scoring.</p>
+        
+        <a href="/v1/auth/login" class="btn-fayda">Login with Fayda ID</a>
+
+        <div class="footer">
+            Secured by NIDP eSignet & MOSIP Standards<br>
+            Compliant with Proc. 1284/2023
+        </div>
+    </div>
+</body>
+</html>

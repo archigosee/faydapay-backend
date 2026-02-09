@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"log"
 	"net/http"
 	"os"
@@ -58,8 +59,13 @@ func main() {
 	if dbHost == "" {
 		dbHost = "localhost"
 	}
-	connStr := fmt.Sprintf("host=%s port=5432 user=%s password=%s dbname=%s sslmode=disable",
+	dbPort := os.Getenv("DB_PORT")
+	if dbPort == "" {
+		dbPort = "5432"
+	}
+	connStr := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
 		dbHost,
+		dbPort,
 		os.Getenv("POSTGRES_USER"),
 		os.Getenv("POSTGRES_PASSWORD"),
 		os.Getenv("POSTGRES_DB"),
@@ -89,8 +95,24 @@ func main() {
 	mux := http.NewServeMux()
 
 	// Register HTTP handlers
+
+	// Landing Page: The "Web Handshake"
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		tmpl := template.Must(template.ParseFiles("web/templates/index.html"))
+		if err := tmpl.Execute(w, nil); err != nil {
+			log.Printf("Template Error: %v", err)
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		}
+	})
+
 	// Login: Initiates OIDC flow via Fayda
 	mux.HandleFunc("/v1/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		// 1. Configuration (Replace with Sandbox details from NIDP)
+		authEndpoint := os.Getenv("FAYDA_AUTH_URL")
+		if authEndpoint == "" {
+			authEndpoint = "https://esignet.id.et/authorize" // Fallback/Default
+		}
+
 		// Generate random state for CSRF protection
 		state, err := generateRandomState()
 		if err != nil {
