@@ -2,6 +2,8 @@ package credit
 
 import (
 	"context"
+	"fmt"
+	"log"
 	"time"
 
 	"github.com/archigosee/faydapay-backend/internal/domain"
@@ -57,4 +59,28 @@ func (e *ScoreEngine) CalculateScore(ctx context.Context, sub string) (*ScorePro
 		CreditLimit: float64(finalScore) * 100, // E.g., Score 500 = 50,000 ETB limit
 		UpdatedAt:   time.Now(),
 	}, nil
+}
+
+// DisburseLoan validates the request against the user's FaydaScore credit limit,
+// then triggers a mock disbursement via Telebirr/M-Pesa.
+// Proclamation 1321 compliance: every disbursement is audit-logged.
+func (e *ScoreEngine) DisburseLoan(ctx context.Context, sub string, amount float64) error {
+	// 1. Final Risk Check — recalculate live score
+	profile, err := e.CalculateScore(ctx, sub)
+	if err != nil {
+		return fmt.Errorf("risk check failed: %w", err)
+	}
+
+	if amount > profile.CreditLimit {
+		log.Printf("[REJECTED] Loan denied for %s: requested %.2f, limit %.2f", sub, amount, profile.CreditLimit)
+		return fmt.Errorf("loan amount %.2f ETB exceeds credit limit %.2f ETB", amount, profile.CreditLimit)
+	}
+
+	// 2. [MOCK] Call Telebirr/M-Pesa API for disbursement
+	log.Printf("[DISBURSEMENT] Sending %.2f ETB to user %s via Telebirr...", amount, sub)
+
+	// 3. Audit Log (Proclamation 1321 compliance)
+	log.Printf("[AUDIT] Loan Disbursed: %s | Amount: %.2f ETB | Limit: %.2f ETB", sub, amount, profile.CreditLimit)
+
+	return nil
 }
