@@ -1,16 +1,24 @@
 ================================================================================
-                               FAYDAPAY BACKEND
+                               FAYDAPAY PLATFORM
                    The Financial Bridge to Ethiopian National ID
 ================================================================================
 
 1. PROJECT OVERVIEW
 -------------------
-FaydaPay is a fintech backend service designed to strictly comply with the Ethiopian 
+FaydaPay is a fintech platform designed to strictly comply with the Ethiopian 
 Personal Data Protection Proclamation (1321/2024). It serves as a secure "Financial Bridge" 
 connecting financial services to the implementation of the National ID (Fayda).
 
 Our core mission is NOT just "payments"—it is Regulatory Transformation. We prove that 
 fintechs can verify identity without becoming a liability by storing excessive personal data.
+
+The platform consists of two main components:
+  A) faydapay-backend — A Go (Golang) backend implementing Clean Architecture.
+  B) faydapay-app     — A Flutter mobile application (the "Killer Demo").
+
+================================================================================
+                              PART I: BACKEND (Go)
+================================================================================
 
 2. CORE PHILOSOPHY & COMPLIANCE
 -------------------------------
@@ -66,7 +74,26 @@ A. The Domain (`internal/domain/user.go`)
    *WHY*: This strictly enforces Data Minimization. If a developer tries to add "PhoneNumber" 
    here without approval, it forces a conversation about compliance.
 
-B. The Storage (`internal/storage/postgres.go`)
+B. The Loan Domain (`internal/domain/loan.go`)
+   --------------------------------------------
+   Represents a micro-loan request tied to a Fayda-verified user.
+   
+   type LoanRequest struct {
+       ID        string    `json:"id"`
+       FaydaSub  string    `json:"fayda_sub"`
+       Amount    float64   `json:"amount"`
+       Status    string    `json:"status"` // PENDING, DISBURSED, REJECTED
+       CreatedAt time.Time `json:"created_at"`
+   }
+
+   type LoanRepository interface {
+       CreateLoan(ctx context.Context, loan *LoanRequest) error
+   }
+
+   *WHY*: This is the foundation for the Loan Eligibility Engine. The status
+   field (`PENDING → DISBURSED or REJECTED`) enforces a strict state machine.
+
+C. The Storage (`internal/storage/postgres.go`)
    --------------------------------------------
    This is the "Muscle". It implements the `UserRepository` interface using PostgreSQL.
    
@@ -75,7 +102,7 @@ B. The Storage (`internal/storage/postgres.go`)
      `log.Printf("[AUDIT] User Created: %s...", u.ID)`
      Every read/write is audited.
 
-C. The Logic (`internal/credit/engine.go`)
+D. The Logic (`internal/credit/engine.go`)
    ---------------------------------------
    This is the "Heart". It calculates creditworthiness using **Concurrent Go Routines**.
    
@@ -85,7 +112,7 @@ C. The Logic (`internal/credit/engine.go`)
    - **Weighted Scoring**: 70% Telecom + 30% Utility.
    - **Data Provider Interface**: Abstraction for easy swapping/mocking.
 
-D. The Product (`internal/verification/service.go`)
+E. The Product (`internal/verification/service.go`)
    --------------------------------------------------
    This is the "Revenue Generator". It monetizes the verified identity.
    
@@ -94,7 +121,7 @@ D. The Product (`internal/verification/service.go`)
      - Tracks every 10 ETB fee.
    - **Recommendation Engine**: Converts raw scores into business decisions ("PRIME_BORROWER").
 
-E. The Entry Point (`cmd/api/main.go`)
+F. The Entry Point (`cmd/api/main.go`)
    -----------------------------------
    This is the "Nervous System". It connects everything.
    
@@ -115,41 +142,40 @@ E. The Entry Point (`cmd/api/main.go`)
       - Persists new users with strict data minimization.
       - Audits every access event.
 
-F. The Shield (`internal/transport/middleware.go`)
+G. The Shield (`internal/transport/middleware.go`)
    -----------------------------------------------
    This is the "Immune System".
    - **LoggingMiddleware**: Records METHOD, PATH, DURATION, IP for NBE compliance.
    - **RecoveryMiddleware**: Catches panics to prevent server crashes (High Availability).
 
-G. Infrastructure (`docker-compose.yml`)
+H. Infrastructure (`docker-compose.yml`)
    -------------------------------------
    Defines our world.
    - `vault`: Holds secrets.
    - `postgres`: Holds data (persistently via `volumes`).
    
-H. Migrations (`migrations/`)
+I. Migrations (`migrations/`)
    --------------------------
    Defines the shape of our data over time.
    - `000001_create_users_table.up.sql`: Sets up the schema.
    - *WHY*: Ensures every developer (and production) has the EXACT same database structure.
 
-I. The Proof (`internal/credit/engine_test.go`)
+J. The Proof (`internal/credit/engine_test.go`)
    --------------------------------------------
    This is the "Integrity".
-   - **Unit Tests**: Validates the scoring algorithm deteministically.
-   - **Compliance**: Proves fairness and consistency to NBE regulators.
+   - **Unit Tests**: Validates the scoring algorithm deterministically.
    - **Compliance**: Proves fairness and consistency to NBE regulators.
    - `go test ./...` guarantees the financial engine works as advertised.
 
-J. The Handshake (`web/templates/index.html`)
+K. The Handshake (`web/templates/index.html`)
    ------------------------------------------
    This is the "Trust-First" Interface.
    - **Visual Trust**: Uses official Fayda branding colors.
    - **Consent**: Explicit "Login" button satisfies Article 16 (Consent).
    - **OIDC Trigger**: Initiates the secure flow to the National ID portal.
 
-6. HOW TO RUN THIS PROJECT (FOR THE NEXT DEV)
----------------------------------------------
+6. HOW TO RUN THE BACKEND
+--------------------------
 
 Step 1: Start Infrastructure
 $ docker-compose up -d
@@ -172,11 +198,191 @@ $ curl -X POST -H "Content-Type: application/json" \
   -d '{"fayda_sub":"<YOUR_SUB>","bank_id":"CBE-001","request_id":"REQ-123"}' \
   http://localhost:8080/v1/b2b/verify
 
-7. FUTURE ROADMAP
------------------
-- **Loan Eligibility Engine**: Build the logic to verify creditworthiness using the verified ID.
-- **Production Deployment**: Move to Ethio-Telecom Cloud.
+
+================================================================================
+                        PART II: MOBILE APP (Flutter)
+                         "The Killer Demo" — FaydaPay App
+================================================================================
+
+7. MOBILE APP OVERVIEW
+----------------------
+The FaydaPay Flutter app is the native mobile client — the direct interface
+reaching unbanked Ethiopians. It connects to the Go backend and authenticates
+users via the Fayda National ID (OIDC/PKCE).
+
+This app is the "Killer Demo" for the startup label application, proving direct
+reach to the unbanked population through their verified National ID.
+
+8. MOBILE TECHNOLOGY STACK
+---------------------------
+- **Framework**: Flutter (Dart SDK ^3.10.8) — Cross-platform (Android/iOS).
+- **Auth**: flutter_appauth ^7.0.0 — OIDC/PKCE login via Fayda eSignet.
+- **Security**: flutter_secure_storage ^9.0.0 — Encrypted JWT storage on device.
+- **HTTP**: http ^1.2.0 — REST calls to Go backend.
+- **Visualization**: syncfusion_flutter_gauges ^21.1.35 — Credit score gauge.
+- **Design**: Material 3 with Fayda brand colors (#1A4A8E).
+- **Rendering**: Impeller (Vulkan) on Android.
+
+9. MOBILE APP ARCHITECTURE
+---------------------------
+Clean separation following Flutter best practices:
+
+faydapay-app/lib/
+├── main.dart                   → App entry point, theme, routing
+├── models/
+│   └── credit_profile.dart     → Data model for FaydaScore JSON
+├── screens/
+│   ├── login_screen.dart       → Fayda ID login (OIDC/PKCE)
+│   └── dashboard_screen.dart   → Financial Passport dashboard
+├── services/
+│   ├── auth_service.dart       → OIDC authentication logic
+│   └── api_service.dart        → Go backend API client
+└── widgets/
+    └── credit_score_gauge.dart → SfRadialGauge visualization
+
+10. MOBILE CODEBASE DEEP DIVE
+------------------------------
+
+A. Entry Point (`lib/main.dart`)
+   ---------------------------
+   - Root widget: `FaydaPayApp` (StatelessWidget)
+   - Material 3 theme with Fayda brand seed color (#1A4A8E)
+   - Roboto font family
+   - Starts on LoginScreen
+
+B. Auth Service (`lib/services/auth_service.dart`)
+   -------------------------------------------------
+   The OIDC/PKCE authentication handler.
+   
+   - **Client ID**: `faydapay_mobile_001`
+   - **Redirect URI**: `com.faydapay.auth:/oauth2redirect`
+   - **Service Config**: Direct endpoint configuration
+     - Authorization: https://esignet.id.et/authorize
+     - Token: https://esignet.id.et/token
+   - **Dev Mode Fallback**: If eSignet is unreachable, auto-issues a
+     `dev-mock-token` so the UI can be developed independently.
+   - **Secure Storage**: JWT token persisted via EncryptedSharedPreferences.
+   
+   *WHY direct endpoints instead of discovery URL?*
+   The `.well-known/openid-configuration` endpoint at `esignet.id.et` requires
+   DNS resolution that may not be available in development. Using explicit
+   `serviceConfiguration` bypasses discovery.
+
+C. API Service (`lib/services/api_service.dart`)
+   -----------------------------------------------
+   REST client for the Go backend.
+   
+   - **Base URL**: `http://10.0.2.2:8080/v1` (Android emulator → host machine)
+   - Retrieves JWT from secure storage for Authorization headers.
+   - `getMyScore(faydaSub)` → GET `/v1/credit/score?sub=<sub>`
+   - Returns deserialized `CreditProfile` model.
+   
+   *NOTE*: For physical device testing, replace `10.0.2.2` with machine's IP.
+
+D. Login Screen (`lib/screens/login_screen.dart`)
+   -------------------------------------------------
+   Trust-first login interface with animations.
+   
+   - **Fade-in Animation**: 1200ms CurvedAnimation (easeInOut)
+   - **Shield Icon**: `account_balance_wallet` in Fayda circle
+   - **Login Button**: Full-width, brand-colored, with loading spinner
+   - **Compliance Footer**: "Authorized by National ID Program of Ethiopia"
+   - On success → navigates to DashboardScreen
+   - On failure → red SnackBar with error
+
+E. Dashboard Screen (`lib/screens/dashboard_screen.dart`)
+   -------------------------------------------------------
+   The "Financial Passport" — the core value proposition.
+   
+   - **Loading State**: "Calculating your FaydaScore..." with branded spinner
+   - **Error State**: Retry button with error details
+   - **Success State**:
+     1. Welcome Card: "Your Financial Passport / Powered by Fayda National ID"
+     2. Credit Score Gauge: SfRadialGauge (300-850 range)
+     3. Loan Request Button: "Apply for 5,000 ETB Loan"
+   - **Loan Flow**: 
+     - Confirmation dialog → Processing SnackBar → Approval modal
+     - Simulates Telebirr disbursement (demo)
+     - Logs for NBE compliance
+
+F. Credit Score Gauge (`lib/widgets/credit_score_gauge.dart`)
+   -----------------------------------------------------------
+   Radial gauge visualization powered by Syncfusion.
+   
+   - **Score Range**: 300 (minimum) to 850 (maximum)
+   - **Color Bands**:
+     - Red (300-500): High Risk
+     - Orange (500-700): Standard Borrower
+     - Green (700-850): Prime Borrower
+   - **Needle**: Animated, brand-colored (#1A4A8E)
+   - **Recommendation Badge**: Color-coded chip with emoji
+   - **Credit Limit**: Large green ETB amount display
+
+G. Credit Profile Model (`lib/models/credit_profile.dart`)
+   --------------------------------------------------------
+   Maps the Go backend's `/v1/credit/score` JSON response.
+   
+   - `score` → `fayda_score` (int)
+   - `limit` → `credit_limit` (double)
+   - `recommendation` → `recommendation` (string)
+
+11. ANDROID CONFIGURATION
+--------------------------
+   
+A. Build Configuration (`android/app/build.gradle.kts`)
+   - Application ID: `com.faydapay.faydapay_app`
+   - OIDC redirect scheme: `com.faydapay.auth` (manifest placeholder)
+   - Java/Kotlin target: VERSION_17
+   - Compile SDK: Follows Flutter defaults
+
+B. AndroidManifest.xml
+   - Single activity: `.MainActivity`
+   - Launch mode: `singleTop` (required for OIDC redirect handling)
+   - Hardware acceleration enabled
+   - Internet permission inherited from Flutter
+
+12. HOW TO RUN THE MOBILE APP
+-------------------------------
+
+Prerequisites:
+- Flutter SDK ^3.10.8
+- Android device or emulator
+- Go backend running (optional — dev mode mock available)
+
+Step 1: Install Dependencies
+$ cd faydapay-app
+$ flutter pub get
+
+Step 2: Run on Device
+$ flutter run
+
+Step 3: Test Login
+- Tap "Login with Fayda ID"
+- If eSignet is reachable → OIDC browser flow opens
+- If eSignet is unreachable → Dev mode auto-login (mock token)
+- Dashboard loads with FaydaScore gauge
+
+Step 4: Test Loan Flow (Demo)
+- On Dashboard, tap "Apply for 5,000 ETB Loan"
+- Confirm → Processing via Telebirr → "Loan Approved!" modal
+
+*NOTE*: The backend must be running on `localhost:8080` for the credit
+score to load from the real engine. Without it, the dashboard shows
+an error state with a Retry button.
+
+
+================================================================================
+                           PART III: FUTURE ROADMAP
+================================================================================
+
+13. FUTURE ROADMAP
+-------------------
+- **Loan Eligibility Engine**: Full integration with LoanRequest domain (backend ↔ mobile).
+- **Production Endpoints**: Replace `esignet.id.et` with real Ethiopian NIDP sandbox/production URL.
+- **Production Deployment**: Move backend to Ethio-Telecom Cloud (Wuchale).
 - **Vault Integration**: Fully move DB credentials from environment variables to Vault dynamic secrets.
+- **iOS Configuration**: Add OIDC redirect scheme to iOS Info.plist and Runner entitlements.
+- **Real Telebirr Integration**: Replace simulated loan disbursement with Telebirr API.
 
 ================================================================================
 Successfully Handed Over.
