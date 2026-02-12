@@ -2,9 +2,11 @@ package verification
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"time"
 
+	"github.com/archigosee/faydapay-backend/internal/auth"
 	"github.com/archigosee/faydapay-backend/internal/domain"
 	"github.com/archigosee/faydapay-backend/internal/risk"
 )
@@ -12,10 +14,38 @@ import (
 type B2BService struct {
 	UserRepo       domain.UserRepository
 	RiskAggregator *risk.RiskAggregator
+	ConsentService *auth.ConsentService
 }
 
 func (s *B2BService) VerifyUser(ctx context.Context, req domain.VerificationRequest) (*domain.VerificationResponse, error) {
-	// 1. Check if user exists in FaydaPay's localized DB
+	// 1. [GOLDEN FEATURE 2] Consent-as-a-Service Check (Bridge 2030)
+	// Banks cannot query unless the user has actively approved access.
+	// We use "Client-Initiated Backchannel Authentication" (CIBA) logic.
+
+	// Check if consent exists
+	hasConsent, err := s.ConsentService.CheckConsent(ctx, req.BankID, req.FaydaSub)
+	if err != nil {
+		return nil, fmt.Errorf("consent check failed: %w", err)
+	}
+
+	if !hasConsent {
+		// CIBA Flow: Trigger Push Notification (Request Access)
+		// We initiate the specialized "Consent Request" workflow here.
+		_, err := s.ConsentService.RequestConsent(ctx, req.BankID, req.FaydaSub)
+		if err != nil {
+			log.Printf("Failed to trigger CIBA push: %v", err)
+		}
+
+		// Return 403 Forbidden with specific "Consent Pending" status
+		// The bank must POLL or wait for webhook (out of scope for MVP, polling is fine)
+		return &domain.VerificationResponse{
+			Verified:       false,
+			Recommendation: "CONSENT_REQUIRED",
+			RiskProfile:    nil,
+		}, nil
+	}
+
+	// 2. Check if user exists in FaydaPay's localized DB
 	user, err := s.UserRepo.GetByFaydaSub(ctx, req.FaydaSub)
 	if err != nil {
 		log.Printf("Error finding user %s: %v", req.FaydaSub, err)

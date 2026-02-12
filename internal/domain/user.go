@@ -12,6 +12,7 @@ type User struct {
 	FaydaSub   string    `json:"fayda_sub"` // OIDC Subject Identifier (Persisted instead of raw National ID)
 	FullName   string    `json:"full_name"`
 	VerifiedAt time.Time `json:"verified_at"`
+	DataState  string    `json:"data_state"` // ACTIVE, REDACTED, ARCHIVED
 }
 
 // UserRepository is the "Contract" for any database we use

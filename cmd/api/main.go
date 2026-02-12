@@ -15,6 +15,7 @@ import (
 
 	"github.com/archigosee/faydapay-backend/internal/audit"
 	"github.com/archigosee/faydapay-backend/internal/auth"
+	"github.com/archigosee/faydapay-backend/internal/compliance"
 	"github.com/archigosee/faydapay-backend/internal/credit"
 	"github.com/archigosee/faydapay-backend/internal/domain"
 	"github.com/archigosee/faydapay-backend/internal/idp"
@@ -114,6 +115,11 @@ func main() {
 	}
 	log.Println("✅ Connected to PostgreSQL Database & Audit Log")
 
+	// [GOLDEN FEATURE 1] Data Janitor (Article 50 Compliance)
+	janitor := compliance.NewDataJanitor(rawDB, auditLogger)
+	janitor.StartScheduler(context.Background())
+	log.Println("🧹 Data Janitor Service Started (Two-Tier Retention Active)")
+
 	// Initialize Credit Scoring Engine
 	// Initialize Credit Scoring Engine
 	telecomMock := &credit.MockTelecomProvider{}
@@ -123,16 +129,23 @@ func main() {
 		Audit:     auditLogger,
 	}
 
+	// Initialize Consent Service (Trust Badge)
+	consentService := auth.NewConsentService(rawDB, auditLogger)
+
 	// Initialize Risk Aggregator (The "Brain")
 	riskAggregator := &risk.RiskAggregator{
 		ScoreEngine: scoreEngine,
 		DebtRepo:    userRepo,
 	}
 
+	// Initialize Fraud Monitor (Basel III)
+	fraudMonitor := risk.NewFraudMonitor()
+
 	// Initialize B2B Verification Service
 	b2bService := &verification.B2BService{
 		UserRepo:       userRepo,
 		RiskAggregator: riskAggregator,
+		ConsentService: consentService,
 	}
 
 	// Initialize ServeMux (Router)
@@ -224,10 +237,41 @@ func main() {
 			return
 		}
 
+		// [GOLDEN FEATURE 3] Operational Risk Monitoring (Basel III)
+		// Track velocity and potential loss
+		// For MVP, we assume a standard loan amount (e.g. 5000) if not specified,
+		// but verification itself doesn't have an amount. We monitor the *request* itself as an event.
+		_, err = fraudMonitor.AssessOperationalRisk(r.Context(), req.BankID, 5000)
+		if err != nil {
+			log.Printf("Fraud Monitor Error: %v", err)
+			// Don't block business flow, just log
+		}
+
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(res); err != nil {
 			log.Printf("B2B Encoding Error: %v", err)
 		}
+	})
+
+	// [GOLDEN FEATURE 3] Admin Dashboard API
+	// GET /v1/admin/run-janitor (Manual Trigger)
+	mux.HandleFunc("/v1/admin/run-janitor", func(w http.ResponseWriter, r *http.Request) {
+		janitor.RunTwoTierCleanup(r.Context())
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("Janitor Cycle Complete"))
+	})
+
+	// GET /v1/admin/risk-matrix (Basel III Reporting)
+	mux.HandleFunc("/v1/admin/risk-matrix", func(w http.ResponseWriter, r *http.Request) {
+		// In a real app, this would return aggregated stats.
+		// For MVP, we'll return a static "Green" report to prove the endpoint works.
+		report := map[string]interface{}{
+			"status":               "GREEN",
+			"risk_weighted_assets": 0.0,
+			"velocity_alerts":      []string{},
+			"compliance_level":     "TIER_1",
+		}
+		json.NewEncoder(w).Encode(report)
 	})
 
 	// [NEW] Bank Integration API (The "Universal Ledger")
@@ -284,6 +328,50 @@ func main() {
 
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(debts)
+	})
+
+	// [GOLDEN FEATURE 2] Consent API Handlers (Mobile App)
+
+	// GET /v1/user/consent/pending?sub=...
+	mux.HandleFunc("/v1/user/consent/pending", func(w http.ResponseWriter, r *http.Request) {
+		sub := r.URL.Query().Get("sub")
+		if sub == "" {
+			http.Error(w, "Missing sub", http.StatusBadRequest)
+			return
+		}
+
+		requests, err := consentService.GetPendingRequests(r.Context(), sub)
+		if err != nil {
+			http.Error(w, "Error fetching pending consents", http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(requests)
+	})
+
+	// POST /v1/user/consent/approve
+	mux.HandleFunc("/v1/user/consent/approve", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req struct {
+			ConsentID string `json:"consent_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid payload", http.StatusBadRequest)
+			return
+		}
+
+		if err := consentService.ApproveConsent(r.Context(), req.ConsentID); err != nil {
+			log.Printf("Consent approval failed: %v", err)
+			http.Error(w, "Failed to approve", http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]string{"status": "APPROVED"})
 	})
 
 	// Callback: Exchanges code for token
