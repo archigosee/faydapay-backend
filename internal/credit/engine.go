@@ -6,6 +6,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/archigosee/faydapay-backend/internal/audit"
 	"github.com/archigosee/faydapay-backend/internal/domain"
 	"golang.org/x/sync/errgroup" // The "Senior" way to handle parallel tasks
 )
@@ -13,6 +14,7 @@ import (
 type ScoreEngine struct {
 	Telecom   domain.DataProvider
 	Utilities domain.DataProvider
+	Audit     *audit.AuditLogger
 }
 
 type ScoreProfile struct {
@@ -73,6 +75,9 @@ func (e *ScoreEngine) DisburseLoan(ctx context.Context, sub string, amount float
 
 	if amount > profile.CreditLimit {
 		log.Printf("[REJECTED] Loan denied for %s: requested %.2f, limit %.2f", sub, amount, profile.CreditLimit)
+		if e.Audit != nil {
+			e.Audit.Log(ctx, audit.LoanRejected, sub, "TELEBIRR", map[string]interface{}{"amount": amount, "limit": profile.CreditLimit}, nil)
+		}
 		return fmt.Errorf("loan amount %.2f ETB exceeds credit limit %.2f ETB", amount, profile.CreditLimit)
 	}
 
@@ -81,6 +86,9 @@ func (e *ScoreEngine) DisburseLoan(ctx context.Context, sub string, amount float
 
 	// 3. Audit Log (Proclamation 1321 compliance)
 	log.Printf("[AUDIT] Loan Disbursed: %s | Amount: %.2f ETB | Limit: %.2f ETB", sub, amount, profile.CreditLimit)
+	if e.Audit != nil {
+		e.Audit.Log(ctx, audit.LoanDisbursed, sub, "TELEBIRR", map[string]interface{}{"amount": amount, "limit": profile.CreditLimit}, nil)
+	}
 
 	return nil
 }

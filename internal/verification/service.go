@@ -5,20 +5,19 @@ import (
 	"log"
 	"time"
 
-	"github.com/archigosee/faydapay-backend/internal/credit"
 	"github.com/archigosee/faydapay-backend/internal/domain"
+	"github.com/archigosee/faydapay-backend/internal/risk"
 )
 
 type B2BService struct {
-	UserRepo    domain.UserRepository
-	ScoreEngine *credit.ScoreEngine
+	UserRepo       domain.UserRepository
+	RiskAggregator *risk.RiskAggregator
 }
 
 func (s *B2BService) VerifyUser(ctx context.Context, req domain.VerificationRequest) (*domain.VerificationResponse, error) {
 	// 1. Check if user exists in FaydaPay's localized DB
 	user, err := s.UserRepo.GetByFaydaSub(ctx, req.FaydaSub)
 	if err != nil {
-		// Log the error for internal tracking
 		log.Printf("Error finding user %s: %v", req.FaydaSub, err)
 		return &domain.VerificationResponse{Verified: false, Recommendation: "USER_NOT_FOUND"}, nil
 	}
@@ -26,10 +25,10 @@ func (s *B2BService) VerifyUser(ctx context.Context, req domain.VerificationRequ
 		return &domain.VerificationResponse{Verified: false, Recommendation: "USER_NOT_FOUND"}, nil
 	}
 
-	// 2. Fetch the current FaydaScore
-	scoreProfile, err := s.ScoreEngine.CalculateScore(ctx, req.FaydaSub)
+	// 2. [UPDATED] Fetch the full Risk Profile (Score + Global Debt)
+	riskProfile, err := s.RiskAggregator.Assess(ctx, req.FaydaSub)
 	if err != nil {
-		log.Printf("Error calculating score for user %s: %v", req.FaydaSub, err)
+		log.Printf("Error calculating risk for user %s: %v", req.FaydaSub, err)
 		return nil, err
 	}
 
@@ -39,8 +38,8 @@ func (s *B2BService) VerifyUser(ctx context.Context, req domain.VerificationRequ
 	return &domain.VerificationResponse{
 		Verified:       true,
 		FullName:       user.FullName,
-		FaydaScore:     scoreProfile.Score,
-		Recommendation: s.getRecommendation(scoreProfile.Score),
+		FaydaScore:     riskProfile.FaydaScore,
+		Recommendation: riskProfile.RiskTier, // Now uses Global Debt logic
 		Timestamp:      time.Now(),
 		FeeApplied:     "10.00 ETB",
 	}, nil

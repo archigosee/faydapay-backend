@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -12,9 +13,12 @@ import (
 	"os"
 	"time"
 
+	"github.com/archigosee/faydapay-backend/internal/audit"
 	"github.com/archigosee/faydapay-backend/internal/auth"
 	"github.com/archigosee/faydapay-backend/internal/credit"
 	"github.com/archigosee/faydapay-backend/internal/domain"
+	"github.com/archigosee/faydapay-backend/internal/idp"
+	"github.com/archigosee/faydapay-backend/internal/risk"
 	"github.com/archigosee/faydapay-backend/internal/storage"
 	"github.com/archigosee/faydapay-backend/internal/transport"
 	"github.com/archigosee/faydapay-backend/internal/verification"
@@ -26,6 +30,31 @@ func main() {
 	// Load environment variables; fail-safe for containerized environments
 	if err := godotenv.Load(); err != nil {
 		log.Println("No .env file found; assuming environment variables are injected")
+	}
+
+	// [FAYDA SIMULATOR] Launch local IdP if configured
+	// This allows full OIDC demos without needing internet access or NIDP keys
+	if os.Getenv("FAYDA_MODE") == "simulator" {
+		log.Println("🎭 Launching Fayda OIDC Simulator on port 8081...")
+		sim, err := idp.NewOIDCSimulator("http://localhost:8081")
+		if err != nil {
+			log.Fatalf("Failed to start simulator: %v", err)
+		}
+
+		// Run Simulator HTTP Server in a goroutine
+		go func() {
+			mux := http.NewServeMux()
+			mux.HandleFunc("/authorize", sim.AuthorizeEndpoint)
+			mux.HandleFunc("/token", sim.TokenEndpoint)
+			mux.HandleFunc("/userinfo", sim.UserInfoEndpoint)
+			log.Fatal(http.ListenAndServe(":8081", mux))
+		}()
+
+		// Auto-wire the environment variables to point to localhost
+		os.Setenv("FAYDA_AUTH_URL", "http://localhost:8081/authorize")
+		os.Setenv("FAYDA_TOKEN_URL", "http://localhost:8081/token")
+		os.Setenv("FAYDA_USERINFO_URL", "http://localhost:8081/userinfo")
+		log.Println("✅ Environment re-routed to Mock IdP")
 	}
 
 	// Initialize Vault client for secret management
@@ -71,11 +100,19 @@ func main() {
 		os.Getenv("POSTGRES_DB"),
 	)
 
-	userRepo, err := storage.NewPostgresRepo(connStr)
+	// [NEW] Initialize Raw DB connection first for AuditLogger
+	rawDB, err := sql.Open("postgres", connStr)
+	if err != nil {
+		log.Fatalf("❌ Raw DB Connection Failed: %v", err)
+	}
+	auditLogger := audit.NewAuditLogger(rawDB)
+
+	// Inject AuditLogger into Repository
+	userRepo, err := storage.NewPostgresRepo(connStr, auditLogger)
 	if err != nil {
 		log.Fatalf("❌ Database Connection Failed: %v", err)
 	}
-	log.Println("✅ Connected to PostgreSQL Database")
+	log.Println("✅ Connected to PostgreSQL Database & Audit Log")
 
 	// Initialize Credit Scoring Engine
 	// Initialize Credit Scoring Engine
@@ -83,12 +120,19 @@ func main() {
 	scoreEngine := &credit.ScoreEngine{
 		Telecom:   telecomMock,
 		Utilities: telecomMock, // Reusing mock for now
+		Audit:     auditLogger,
+	}
+
+	// Initialize Risk Aggregator (The "Brain")
+	riskAggregator := &risk.RiskAggregator{
+		ScoreEngine: scoreEngine,
+		DebtRepo:    userRepo,
 	}
 
 	// Initialize B2B Verification Service
 	b2bService := &verification.B2BService{
-		UserRepo:    userRepo,
-		ScoreEngine: scoreEngine,
+		UserRepo:       userRepo,
+		RiskAggregator: riskAggregator,
 	}
 
 	// Initialize ServeMux (Router)
@@ -146,15 +190,16 @@ func main() {
 			return
 		}
 
-		profile, err := scoreEngine.CalculateScore(r.Context(), sub)
+		// [UPDATED] Now returns full RiskProfile including global debt
+		riskProfile, err := riskAggregator.Assess(r.Context(), sub)
 		if err != nil {
-			log.Printf("Scoring Error: %v", err)
-			http.Error(w, "Internal scoring error", http.StatusInternalServerError)
+			log.Printf("Risk Assessment Error: %v", err)
+			http.Error(w, "Internal risk assessment error", http.StatusInternalServerError)
 			return
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(profile); err != nil {
+		if err := json.NewEncoder(w).Encode(riskProfile); err != nil {
 			log.Printf("Encoding Error: %v", err)
 		}
 	})
@@ -183,6 +228,62 @@ func main() {
 		if err := json.NewEncoder(w).Encode(res); err != nil {
 			log.Printf("B2B Encoding Error: %v", err)
 		}
+	})
+
+	// [NEW] Bank Integration API (The "Universal Ledger")
+	// Allows banks to report loans and query the global debt registry
+
+	// POST /v1/bank/report-loan
+	mux.HandleFunc("/v1/bank/report-loan", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		var debt domain.ExternalDebt
+		if err := json.NewDecoder(r.Body).Decode(&debt); err != nil {
+			http.Error(w, "Invalid request payload", http.StatusBadRequest)
+			return
+		}
+
+		// Ensure critical fields are present
+		if debt.FaydaSub == "" || debt.BankID == "" || debt.Amount <= 0 {
+			http.Error(w, "Missing required fields (fayda_sub, bank_id, amount)", http.StatusBadRequest)
+			return
+		}
+
+		debt.ID = uuid.New().String()
+		debt.ReportedAt = time.Now()
+		debt.Status = "ACTIVE"
+
+		if err := userRepo.ReportDebt(r.Context(), &debt); err != nil {
+			log.Printf("Failed to report debt: %v", err)
+			http.Error(w, "Database error", http.StatusInternalServerError)
+			return
+		}
+
+		log.Printf("[BANK-API] Debt Reported: Bank %s -> User %s | Amount: %.2f", debt.BankID, debt.FaydaSub, debt.Amount)
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]string{"status": "recorded", "id": debt.ID})
+	})
+
+	// GET /v1/bank/debts?sub=...
+	mux.HandleFunc("/v1/bank/debts", func(w http.ResponseWriter, r *http.Request) {
+		sub := r.URL.Query().Get("sub")
+		if sub == "" {
+			http.Error(w, "Query parameter 'sub' is required", http.StatusBadRequest)
+			return
+		}
+
+		debts, err := userRepo.GetDebtsByFaydaSub(r.Context(), sub)
+		if err != nil {
+			log.Printf("Failed to fetch debts: %v", err)
+			http.Error(w, "Database error", http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(debts)
 	})
 
 	// Callback: Exchanges code for token

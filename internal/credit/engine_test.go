@@ -22,6 +22,7 @@ func TestCalculateScore(t *testing.T) {
 	engine := &ScoreEngine{
 		Telecom:   mockTelco,
 		Utilities: mockUtil,
+		Audit:     nil, // No auditing in unit tests
 	}
 
 	// Run the calculation
