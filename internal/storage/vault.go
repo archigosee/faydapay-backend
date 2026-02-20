@@ -32,8 +32,11 @@ func NewVaultClient() (*VaultClient, error) {
 
 // GetFaydaPrivateKey retrieves the RSA key we stored earlier
 func (v *VaultClient) GetFaydaPrivateKey(ctx context.Context) (string, error) {
-	// In Vault KV v2, the path usually includes "/data/"
-	secret, err := v.client.Logical().Read("secret/data/faydapay/keys")
+	path := os.Getenv("VAULT_FAYDA_KEYS_PATH")
+	if path == "" {
+		path = "secret/data/faydapay/keys"
+	}
+	secret, err := v.client.Logical().Read(path)
 	if err != nil {
 		return "", fmt.Errorf("failed to read secret from vault: %w", err)
 	}

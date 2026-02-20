@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -27,13 +28,19 @@ type VaultProvider interface {
 	GetFaydaPrivateKey(ctx context.Context) (string, error)
 }
 
-// ExchangeCodeForToken swaps the code from Fayda for an Access Token
-func (s *OIDCService) ExchangeCodeForToken(ctx context.Context, code string) (string, error) {
+// TokenResponse wraps the OIDC token endpoint response
+type TokenResponse struct {
+	AccessToken string `json:"access_token"`
+	IDToken     string `json:"id_token"`
+}
+
+// ExchangeCodeForToken swaps the code from Fayda for an Access Token & ID Token
+func (s *OIDCService) ExchangeCodeForToken(ctx context.Context, code string) (*TokenResponse, error) {
 	// 1. Generate the Client Assertion (The signed JWT we built earlier)
 	// This proves to Fayda that WE are FaydaPay.
 	assertion, err := s.generateClientAssertion(ctx)
 	if err != nil {
-		return "", fmt.Errorf("failed to generate assertion: %w", err)
+		return nil, fmt.Errorf("failed to generate assertion: %w", err)
 	}
 
 	// 2. Prepare the POST request
@@ -46,42 +53,49 @@ func (s *OIDCService) ExchangeCodeForToken(ctx context.Context, code string) (st
 
 	req, err := http.NewRequestWithContext(ctx, "POST", s.TokenURL, strings.NewReader(data.Encode()))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("request failed: %w", err)
+		return nil, fmt.Errorf("request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		var errorResp map[string]interface{}
 		json.NewDecoder(resp.Body).Decode(&errorResp)
-		return "", fmt.Errorf("fayda returned error %d: %v", resp.StatusCode, errorResp)
+		return nil, fmt.Errorf("fayda returned error %d: %v", resp.StatusCode, errorResp)
 	}
 
-	var result map[string]interface{}
+	var result TokenResponse
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", fmt.Errorf("failed to decode response: %w", err)
+		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
 
-	token, ok := result["access_token"].(string)
-	if !ok {
-		return "", fmt.Errorf("access_token missing in response: %v", result)
+	if result.AccessToken == "" {
+		return nil, fmt.Errorf("access_token missing in response")
 	}
 
-	return token, nil
+	return &result, nil
 }
 
 // generateClientAssertion creates the signed JWT needed to talk to Fayda
 func (s *OIDCService) generateClientAssertion(ctx context.Context) (string, error) {
 	// Get PEM from Vault
+	// Get PEM from Vault
 	pemStr, err := s.VaultService.GetFaydaPrivateKey(ctx)
 	if err != nil {
 		return "", err
+	}
+
+	log.Printf("[DEBUG] Retrieved Key Length: %d", len(pemStr))
+	if len(pemStr) > 50 {
+		log.Printf("[DEBUG] Key Start: %s", pemStr[:50])
+	} else {
+		log.Printf("[DEBUG] Key Content: %s", pemStr)
 	}
 
 	// Parse PEM block
