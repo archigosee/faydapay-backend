@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FaydaPay National Infrastructure | Admin Console</title>
+    <!-- Premium Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js for data visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent-green: #10b981;
+            --accent-red: #ef4444;
+            --accent-blue: #3b82f6;
+            --border-color: #334155;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 260px;
+            background-color: var(--card-bg);
+            border-right: 1px solid var(--border-color);
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .logo {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--accent-blue);
+            margin-bottom: 40px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .nav-item {
+            padding: 12px 16px;
+            margin-bottom: 8px;
+            border-radius: 8px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .nav-item:hover,
+        .nav-item.active {
+            background-color: rgba(59, 130, 246, 0.1);
+            color: var(--accent-blue);
+        }
+
+        /* Main Content */
+        .main {
+            flex: 1;
+            padding: 32px;
+            overflow-y: auto;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 32px;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        .user-badge {
+            background-color: var(--card-bg);
+            padding: 8px 16px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        /* Dashboard Grid */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+            margin-bottom: 32px;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            padding: 24px;
+            border: 1px solid var(--border-color);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card h3 {
+            margin: 0 0 16px 0;
+            font-size: 14px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stat {
+            font-size: 32px;
+            font-weight: 700;
+        }
+
+        .trend {
+            font-size: 14px;
+            margin-top: 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .trend.up {
+            color: var(--accent-green);
+        }
+
+        .trend.down {
+            color: var(--accent-red);
+        }
+
+        /* Status Pills */
+        .status-pill {
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-active {
+            background-color: rgba(16, 185, 129, 0.2);
+            color: var(--accent-green);
+        }
+
+        .status-warn {
+            background-color: rgba(245, 158, 11, 0.2);
+            color: #f59e0b;
+        }
+
+        /* Tables */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 16px;
+        }
+
+        th {
+            text-align: left;
+            padding: 12px;
+            color: var(--text-secondary);
+            font-weight: 600;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        td {
+            padding: 16px 12px;
+            border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+            font-size: 14px;
+        }
+
+        /* Glassmorphism Effect for "Premium" feel */
+        .glass {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        .role-switch {
+            margin-top: auto;
+            padding-top: 20px;
+            border-top: 1px solid var(--border-color);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="sidebar">
+        <div class="logo">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+            </svg>
+            FaydaPay
+        </div>
+        <div class="nav-item active">Dashboard</div>
+        <div class="nav-item">Audit Logs</div>
+        <div class="nav-item">Global Debt</div>
+        <div class="nav-item">Risk Matrix</div>
+        <div class="nav-item">Settings</div>
+
+        <div class="role-switch">
+            <div class="nav-item" onclick="toggleRegulatorView()">
+                <span>👁️ Regulator View</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="main">
+        <div class="header">
+            <div>
+                <h1>National Infrastructure Overview</h1>
+                <p style="color: var(--text-secondary); margin-top: 4px;">Real-time pulse of the credit ecosystem</p>
+            </div>
+            <div class="user-badge">
+                Logged in as <strong>NBE Auditor</strong> (Role: FIN_ADMIN)
+            </div>
+        </div>
+
+        <div class="grid">
+            <!-- Global Liquidity Card -->
+            <div class="card">
+                <h3>Global Credit Exposure</h3>
+                <div class="stat">ETB 42.5M</div>
+                <div class="trend up">
+                    <span>↑ 12% vs last month</span>
+                </div>
+            </div>
+
+            <!-- Risk Status Card -->
+            <div class="card">
+                <h3>Systemic Risk Level</h3>
+                <div class="stat" style="color: var(--accent-green)">LOW</div>
+                <div class="trend">
+                    <span>Basel III Compliant</span>
+                </div>
+            </div>
+
+            <!-- Compliance Card -->
+            <div class="card">
+                <h3>Data Janitor Status</h3>
+                <div class="stat">
+                    <span class="status-pill status-active">ACTIVE</span>
+                </div>
+                <div class="trend">
+                    <span>Last Run: {{.JanitorStatus}}</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid" style="grid-template-columns: 2fr 1fr;">
+            <!-- Main Chart -->
+            <div class="card">
+                <h3>Transaction Velocity (Risk Heatmap)</h3>
+                <canvas id="riskChart" height="200"></canvas>
+            </div>
+
+            <!-- Consent Stats -->
+            <div class="card">
+                <h3>Consent Trust Bridge</h3>
+                <div style="margin-top: 20px;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
+                        <span>Active Grants</span>
+                        <strong style="color: var(--accent-green)">{{.ConsentActive}}</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
+                        <span>Pending Requests</span>
+                        <strong style="color: #f59e0b">24</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between;">
+                        <span>Expired/Revoked</span>
+                        <strong style="color: var(--text-secondary)">{{.ConsentExpired}}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Audit Log Table -->
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3>Immutable Audit Stream (Phase 4)</h3>
+                <button
+                    style="background: var(--accent-blue); color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer;">Export
+                    Signed PDF</button>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Event Type</th>
+                        <th>Actor</th>
+                        <th>Details</th>
+                        <th>Hash</th>
+                    </tr>
+                </thead>
+                <tbody id="auditTable">
+                    <tr>
+                        <td>Just now</td>
+                        <td><span class="status-pill status-active">USER_ACCESS</span></td>
+                        <td>Bank_CBE</td>
+                        <td>Verified User fayda_88...</td>
+                        <td style="font-family: monospace; color: var(--text-secondary);">0x4a2f...</td>
+                    </tr>
+                    <tr>
+                        <td>2 mins ago</td>
+                        <td><span class="status-pill status-warn">CONSENT_REQUEST</span></td>
+                        <td>Bank_Dashen</td>
+                        <td>CIBA Push Triggered</td>
+                        <td style="font-family: monospace; color: var(--text-secondary);">0x9b1c...</td>
+                    </tr>
+                    <tr>
+                        <td>1 hour ago</td>
+                        <td><span class="status-pill"
+                                style="background: rgba(239, 68, 68, 0.2); color: var(--accent-red)">DATA_REDACT</span>
+                        </td>
+                        <td>SYSTEM_JANITOR</td>
+                        <td>Purged 14 records</td>
+                        <td style="font-family: monospace; color: var(--text-secondary);">0xf3e2...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Chart.js
+        const ctx = document.getElementById('riskChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00'],
+                datasets: [{
+                    label: 'Fraud Attempts',
+                    data: [12, 19, 3, 5, 2, 3],
+                    borderColor: '#ef4444',
+                    tension: 0.4,
+                    fill: true,
+                    backgroundColor: 'rgba(239, 68, 68, 0.1)'
+                }, {
+                    label: 'Verifications',
+                    data: [45, 120, 150, 180, 200, 160],
+                    borderColor: '#10b981',
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { position: 'top', labels: { color: '#94a3b8' } }
+                },
+                scales: {
+                    y: { grid: { color: '#334155' }, ticks: { color: '#94a3b8' } },
+                    x: { grid: { display: false }, ticks: { color: '#94a3b8' } }
+                }
+            }
+        });
+
+        // Mock Regulator View Toggle
+        function toggleRegulatorView() {
+            const body = document.querySelector('body');
+            alert('Switching to Regulator View (Filtering PII...)');
+            // In a real implementation, this would reload with ?view=regulator query param
+        }
+    </script>
+</body>
+
+</html>

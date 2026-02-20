@@ -1,27 +1,113 @@
 version: "3.8"
+
 services:
+
+  # ── Secret Manager ────────────────────────────────────────────────────────────
   vault:
     image: hashicorp/vault:latest
     container_name: faydapay-vault
     ports:
       - "8200:8200"
     environment:
-      VAULT_DEV_ROOT_TOKEN_ID: "fayda-root-token" # For dev only!
+      VAULT_DEV_ROOT_TOKEN_ID: "fayda-root-token"   # Dev only — move to sealed Vault in prod
       VAULT_ADDR: "http://0.0.0.0:8200"
     cap_add:
       - IPC_LOCK
+    healthcheck:
+      test: ["CMD", "vault", "status", "-address=http://127.0.0.1:8200"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
 
+  # ── Primary Database ──────────────────────────────────────────────────────────
   postgres:
     image: postgres:16-alpine
     container_name: faydapay-db
     environment:
       POSTGRES_USER: fayda_admin
-      POSTGRES_PASSWORD: fayda_password # In production, move this to Vault!
+      POSTGRES_PASSWORD: fayda_password   # In production, use Vault dynamic secrets
       POSTGRES_DB: faydapay
     ports:
       - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fayda_admin -d faydapay"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  # ── Auto-Migration Runner (runs once, then exits) ──────────────────────────────
+  # Applies all migrations/*.up.sql files in order before the API starts.
+  # Uses golang-migrate/migrate Docker image.
+  migrate:
+    image: migrate/migrate:latest
+    container_name: faydapay-migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./migrations:/migrations
+    command:
+      - "-path=/migrations"
+      - "-database=postgres://fayda_admin:fayda_password@postgres:5432/faydapay?sslmode=disable"
+      - "up"
+    restart: "no"  # Run once and exit — idempotent (migrate tracks applied versions)
+
+  # ── Vault Seeder (runs once, then exits) ──────────────────────────────────────
+  # Seeds the private key into Vault KV. Re-run safe (idempotent upsert).
+  # Note: In production this is replaced by a proper Vault provisioner.
+  vault-seed:
+    image: golang:1.22-alpine
+    container_name: faydapay-vault-seed
+    depends_on:
+      vault:
+        condition: service_healthy
+    environment:
+      VAULT_ADDR: "http://vault:8200"
+      VAULT_TOKEN: "fayda-root-token"
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: sh -c "go run ./cmd/seed-vault"
+    restart: "no"
+
+  # ── Go API (Main Service) ─────────────────────────────────────────────────────
+  faydapay-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: faydapay-api
+    ports:
+      - "8080:8080"   # REST API
+      - "8081:8081"   # Fayda OIDC Simulator (active when FAYDA_MODE=simulator)
+    environment:
+      FAYDA_MODE: "simulator"
+      FAYDA_CLIENT_ID: "faydapay_mobile_001"
+      FAYDA_REDIRECT_URI: "http://localhost:8080/v1/auth/callback"
+      # DB — point to the postgres service name (Docker DNS resolves 'postgres' → container IP)
+      DB_HOST: "postgres"
+      DB_PORT: "5432"
+      POSTGRES_USER: "fayda_admin"
+      POSTGRES_PASSWORD: "fayda_password"
+      POSTGRES_DB: "faydapay"
+      # Vault — point to the vault service name
+      VAULT_ADDR: "http://vault:8200"
+      VAULT_TOKEN: "fayda-root-token"
+      VAULT_FAYDA_KEYS_PATH: "kv/data/faydapay/keys"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      vault:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      vault-seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
 volumes:
   postgres_data:
+

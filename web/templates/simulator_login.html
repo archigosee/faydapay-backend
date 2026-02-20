@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fayda ID — Secure Login</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --green: #1B7B40;
+            --green-d: #145F31;
+            --gold: #F4B223;
+            --red: #C8102E;
+            --bg: #F0F4F0;
+            --card-bg: #FFFFFF;
+            --text: #1A1A1A;
+            --muted: #6B7280;
+            --border: #E5E7EB;
+            --shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px 16px;
+        }
+
+        /* ── Header ── */
+        .header {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+
+        .logo-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+
+        .logo-icon {
+            width: 52px;
+            height: 52px;
+            background: linear-gradient(135deg, var(--green) 0%, var(--green-d) 100%);
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(27, 123, 64, 0.3);
+        }
+
+        .logo-icon svg {
+            width: 28px;
+            height: 28px;
+            fill: white;
+        }
+
+        .logo-text {
+            font-size: 28px;
+            font-weight: 700;
+            color: var(--green);
+            letter-spacing: -0.5px;
+        }
+
+        .logo-text span {
+            color: var(--gold);
+        }
+
+        .header-subtitle {
+            font-size: 14px;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+
+        /* ── Simulator badge ── */
+        .sim-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(244, 178, 35, 0.15);
+            border: 1px solid rgba(244, 178, 35, 0.4);
+            color: #92620A;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 4px 12px;
+            border-radius: 20px;
+            margin-top: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .sim-badge::before {
+            content: '';
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--gold);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+
+            50% {
+                opacity: 0.5;
+                transform: scale(1.3);
+            }
+        }
+
+        /* ── Card ── */
+        .card {
+            background: var(--card-bg);
+            border-radius: 20px;
+            padding: 32px 28px;
+            width: 100%;
+            max-width: 440px;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+        }
+
+        .card-title {
+            font-size: 17px;
+            font-weight: 600;
+            color: var(--text);
+            margin-bottom: 6px;
+        }
+
+        .card-desc {
+            font-size: 13px;
+            color: var(--muted);
+            margin-bottom: 24px;
+            line-height: 1.5;
+        }
+
+        /* ── Citizen list ── */
+        .citizen-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .citizen-btn {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 14px 16px;
+            border: 1.5px solid var(--border);
+            border-radius: 14px;
+            background: #FAFAFA;
+            cursor: pointer;
+            transition: border-color 0.18s, background 0.18s, transform 0.12s, box-shadow 0.18s;
+            text-align: left;
+            width: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .citizen-btn::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, var(--green) 0%, var(--green-d) 100%);
+            opacity: 0;
+            transition: opacity 0.18s;
+        }
+
+        .citizen-btn:hover {
+            border-color: var(--green);
+            background: white;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(27, 123, 64, 0.15);
+        }
+
+        .citizen-btn:active {
+            transform: translateY(0);
+        }
+
+        .avatar {
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            font-weight: 700;
+            flex-shrink: 0;
+            position: relative;
+            z-index: 1;
+        }
+
+        .avatar-green {
+            background: rgba(27, 123, 64, 0.12);
+            color: var(--green);
+        }
+
+        .avatar-purple {
+            background: rgba(139, 92, 246, 0.12);
+            color: #7C3AED;
+        }
+
+        .avatar-blue {
+            background: rgba(59, 130, 246, 0.12);
+            color: #2563EB;
+        }
+
+        .avatar-red {
+            background: rgba(244, 63, 94, 0.12);
+            color: #E11D48;
+        }
+
+        .avatar-amber {
+            background: rgba(251, 146, 60, 0.12);
+            color: #EA580C;
+        }
+
+        .citizen-info {
+            flex: 1;
+            position: relative;
+            z-index: 1;
+        }
+
+        .citizen-name {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        .citizen-meta {
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+
+        .role-badge {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            flex-shrink: 0;
+            position: relative;
+            z-index: 1;
+        }
+
+        .badge-citizen {
+            background: rgba(27, 123, 64, 0.1);
+            color: var(--green);
+        }
+
+        .badge-admin {
+            background: rgba(200, 16, 46, 0.10);
+            color: var(--red);
+        }
+
+        /* Arrow */
+        .arrow {
+            color: var(--muted);
+            font-size: 18px;
+            position: relative;
+            z-index: 1;
+            transition: color 0.18s, transform 0.18s;
+        }
+
+        .citizen-btn:hover .arrow {
+            color: var(--green);
+            transform: translateX(3px);
+        }
+
+        /* ── Divider ── */
+        .divider {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 20px 0;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .divider::before,
+        .divider::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: var(--border);
+        }
+
+        /* ── Context info ── */
+        .context {
+            background: #F8FBF8;
+            border: 1px solid rgba(27, 123, 64, 0.12);
+            border-radius: 10px;
+            padding: 12px 14px;
+            margin-top: 20px;
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.6;
+        }
+
+        .context strong {
+            color: var(--text);
+            font-weight: 600;
+        }
+
+        /* ── Footer ── */
+        .footer {
+            margin-top: 28px;
+            text-align: center;
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.8;
+        }
+
+        .flag {
+            font-size: 16px;
+        }
+
+        /* ── Loading overlay ── */
+        .loading-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(4px);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .loading-overlay.active {
+            display: flex;
+        }
+
+        .spinner {
+            width: 44px;
+            height: 44px;
+            border: 3px solid rgba(27, 123, 64, 0.2);
+            border-top-color: var(--green);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .loading-text {
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--green);
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Loading overlay shown during auth redirect -->
+    <div class="loading-overlay" id="loading">
+        <div class="spinner"></div>
+        <div class="loading-text">Authenticating with Fayda…</div>
+    </div>
+
+    <!-- Header -->
+    <div class="header">
+        <div class="logo-row">
+            <div class="logo-icon">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path
+                        d="M12 2L3 6v6c0 5.25 3.75 10.15 9 11.35C17.25 22.15 21 17.25 21 12V6L12 2zm0 10h7c-.53 4.13-3.28 7.79-7 8.94V12H5V7.4l7-3.11V12z" />
+                </svg>
+            </div>
+            <div class="logo-text">FAYDA <span>ID</span></div>
+        </div>
+        <div class="header-subtitle">National ID Program of Ethiopia — eSignet Portal</div>
+        <div class="sim-badge">Simulator Mode</div>
+    </div>
+
+    <!-- Login Card -->
+    <div class="card">
+        <div class="card-title">Choose an identity to authenticate</div>
+        <div class="card-desc">
+            In production this page is replaced by the official eSignet biometric PIN screen.
+            Select a test citizen to continue to FaydaPay.
+        </div>
+
+        <div class="citizen-list">
+            <!-- Citizen 1: Abebe Bikila — standard citizen with good score -->
+            <button class="citizen-btn"
+                onclick="authenticate('{{.ClientID}}', '{{.RedirectURI}}', '{{.State}}', 'mock_auth_code_for_abebe')">
+                <div class="avatar avatar-green">AB</div>
+                <div class="citizen-info">
+                    <div class="citizen-name">Abebe Bikila</div>
+                    <div class="citizen-meta">ID: ****-8822-9911 · Score: ~680 · M · 1990</div>
+                </div>
+                <span class="role-badge badge-citizen">Citizen</span>
+                <span class="arrow">›</span>
+            </button>
+
+            <!-- Citizen 2: Selamawit Tesfaye — female citizen, medium score -->
+            <button class="citizen-btn"
+                onclick="authenticate('{{.ClientID}}', '{{.RedirectURI}}', '{{.State}}', 'mock_auth_code_for_selamawit')">
+                <div class="avatar avatar-purple">ST</div>
+                <div class="citizen-info">
+                    <div class="citizen-name">Selamawit Tesfaye</div>
+                    <div class="citizen-meta">ID: ****-4433-2211 · Score: ~520 · F · 1995</div>
+                </div>
+                <span class="role-badge badge-citizen">Citizen</span>
+                <span class="arrow">›</span>
+            </button>
+
+            <!-- Citizen 3: Dawit Mulugeta — new user, building credit -->
+            <button class="citizen-btn"
+                onclick="authenticate('{{.ClientID}}', '{{.RedirectURI}}', '{{.State}}', 'mock_auth_code_for_dawit')">
+                <div class="avatar avatar-blue">DM</div>
+                <div class="citizen-info">
+                    <div class="citizen-name">Dawit Mulugeta</div>
+                    <div class="citizen-meta">ID: ****-7755-3322 · Score: ~350 · M · 2000</div>
+                </div>
+                <span class="role-badge badge-citizen">Citizen</span>
+                <span class="arrow">›</span>
+            </button>
+
+            <!-- Citizen 4: Tigist Haile — high-score borrower -->
+            <button class="citizen-btn"
+                onclick="authenticate('{{.ClientID}}', '{{.RedirectURI}}', '{{.State}}', 'mock_auth_code_for_tigist')">
+                <div class="avatar avatar-amber">TH</div>
+                <div class="citizen-info">
+                    <div class="citizen-name">Tigist Haile</div>
+                    <div class="citizen-meta">ID: ****-6644-1100 · Score: ~820 · F · 1988</div>
+                </div>
+                <span class="role-badge badge-citizen">Citizen</span>
+                <span class="arrow">›</span>
+            </button>
+
+            <div class="divider">Admin Access</div>
+
+            <!-- Admin: Kalkidan -->
+            <button class="citizen-btn"
+                onclick="authenticate('{{.ClientID}}', '{{.RedirectURI}}', '{{.State}}', 'mock_auth_code_for_admin')">
+                <div class="avatar avatar-red">KN</div>
+                <div class="citizen-info">
+                    <div class="citizen-name">Kalkidan (NBE Audit Officer)</div>
+                    <div class="citizen-meta">ID: ****-admin-001 · FIN_ADMIN · F · 1985</div>
+                </div>
+                <span class="role-badge badge-admin">FIN_ADMIN</span>
+                <span class="arrow">›</span>
+            </button>
+        </div>
+
+        <div class="context">
+            <strong>Authorizing:</strong> {{ .ClientID }}<br>
+            <strong>Redirect:</strong> {{ .RedirectURI }}<br>
+            <strong>Scopes:</strong> {{ .Scope }}
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+        <span class="flag">🇪🇹</span><br>
+        National Identity Program of Ethiopia<br>
+        Powered by MOSIP eSignet · NBE Regulated<br>
+        <span style="color:#D1D5DB">Simulator v2 — Development Only</span>
+    </div>
+
+    <script>
+        function authenticate(clientId, redirectURI, state, code) {
+            document.getElementById('loading').classList.add('active');
+            // Simulate a brief "authentication" delay for realism
+            setTimeout(function () {
+                var url = redirectURI + '?code=' + encodeURIComponent(code) + '&state=' + encodeURIComponent(state);
+                window.location.href = url;
+            }, 900);
+        }
+    </script>
+</body>
+
+</html>
