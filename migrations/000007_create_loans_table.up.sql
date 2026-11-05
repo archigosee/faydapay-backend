@@ -21,10 +21,10 @@ CREATE TABLE IF NOT EXISTS loans (
 );
 
 -- Lookup by citizen (user's loan history)
-CREATE INDEX idx_loans_fayda_sub ON loans(fayda_sub, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_loans_fayda_sub ON loans(fayda_sub, created_at DESC);
 
 -- Lookup by bank (B2B reporting)
-CREATE INDEX idx_loans_bank_id ON loans(bank_id);
+CREATE INDEX IF NOT EXISTS idx_loans_bank_id ON loans(bank_id);
 
 -- Compliance: filter by status for NBE reporting
-CREATE INDEX idx_loans_status ON loans(status);
+CREATE INDEX IF NOT EXISTS idx_loans_status ON loans(status);

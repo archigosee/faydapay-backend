@@ -11,4 +11,4 @@ CREATE TABLE IF NOT EXISTS consent_requests (
         REFERENCES users(fayda_sub) ON DELETE CASCADE
 );
 
-CREATE INDEX idx_consent_lookup ON consent_requests(fayda_sub, bank_id, status);
+CREATE INDEX IF NOT EXISTS idx_consent_lookup ON consent_requests(fayda_sub, bank_id, status);

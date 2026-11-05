@@ -14,7 +14,7 @@
 ## 3. Commands (Windows, Git Bash)
 - Build: `go build ./...`
 - Test: `go test ./...` (tests in credit, idp, risk)
-- Full stack: `docker compose up --build` (vault + postgres + migrate + api)
+- Full stack: `docker compose up --build -d` (vault, postgres, migrate, vault-seed, faydapay-api). On this machine: `API_PORT=18080 IDP_PORT=18081 docker compose up --build -d` (Windows reserves 8000-8099). Verified 2026-11-05: /health UP, score, consent, b2b, metrics, OIDC discovery.
 - Seed Vault keys: `scripts/seed-vault.ps1` (or `.sh`)
 - Deploy: none (no free Go host). Document Docker run in README.
 
@@ -44,9 +44,10 @@
   - `POST /v1/bank/report-loan`, `GET /v1/bank/debts`
   - `POST /v1/admin/run-janitor`, `GET /v1/admin/risk-matrix`, `/admin/login`, `/admin/dashboard`
 - Credit limit = score × 100 ETB. Loan disbursal mocked via "TELEBIRR" audit event.
-- Demo citizens (`internal/idp/citizens.go`): fayda_8822_9911 Abebe Bikila (~680),
-  fayda_4433_2211 Selamawit Tesfaye (~520), fayda_7755_3322 Dawit Mulugeta (~350),
-  fayda_6644_1100 Tigist Haile (~820), fayda_admin_001 Kalkidan (FIN_ADMIN)
+- Demo citizens (`internal/idp/citizens.go`): fayda_8822_9911 Abebe Bikila (backend score 643),
+  fayda_4433_2211 Selamawit Tesfaye, fayda_7755_3322 Dawit Mulugeta (702 PRIME),
+  fayda_6644_1100 Tigist Haile (531), fayda_admin_001 Kalkidan (FIN_ADMIN). Scores are deterministic
+  (seeded rand in telecom_mock.go); the app's mock API uses its own values.
 
 ## 6. Conventions
 - Env via `os.Getenv` (FAYDA_MODE, FAYDA_CLIENT_ID, FAYDA_*_URL, DB_HOST/PORT, POSTGRES_*)
@@ -65,7 +66,10 @@
 ## 8. Gotchas
 - `allinone.txt` and `proposal.txt` are loose notes at root.
 - docker-compose uses dev Vault root token + dev Postgres password (local demo only).
+- Dockerfile + vault-seed use golang:1.25-alpine (go.mod needs 1.25.6; 1.22 broke `go mod download`).
+- Migrations are idempotent (IF NOT EXISTS indexes, CREATE OR REPLACE RULE); a dirty old volume needs `migrate ... force 1` (README).
+- Compose service is `faydapay-api` (not `api`).
 - App's model historically read `credit_limit`; backend sends `credit_limit_etb` (app fixed to accept both).
 
 ## 9. Last updated
-- 2026-11-04: initial CLAUDE.md, README, .env.example.
+- 2026-11-05: docker compose verified end to end; Go 1.25 image, idempotent migrations, overridable host ports.

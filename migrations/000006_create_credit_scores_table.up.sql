@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS credit_scores (
 );
 
 -- Primary lookup: get latest score for a user
-CREATE INDEX idx_scores_fayda_sub_date ON credit_scores(fayda_sub, calculated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scores_fayda_sub_date ON credit_scores(fayda_sub, calculated_at DESC);
 
 -- Compliance: allow regulatory queries by score range
-CREATE INDEX idx_scores_score ON credit_scores(score);
+CREATE INDEX IF NOT EXISTS idx_scores_score ON credit_scores(score);
