@@ -13,9 +13,25 @@ consent for banks, B2B verification, an audit trail and a PII retention "janitor
 ```bash
 docker compose up --build
 ```
-This starts Vault (dev mode, :8200), Postgres 16 (:5433), applies `migrations/`, and
-starts the API on **:8080** with the Fayda simulator on **:8081**. To seed signing keys
-into Vault, run `scripts/seed-vault.ps1` (Windows) or `scripts/seed-vault.sh`.
+This starts Vault (dev mode, :8200), Postgres 16 (:5433), applies `migrations/`, seeds the
+signing keys into Vault (`vault-seed` service), and starts the API on **:8080** with the Fayda
+simulator on **:8081**.
+
+**Windows: "ports are not available ... access forbidden" on 8080?** Windows often reserves
+8000-8099 (check with `netsh interface ipv4 show excludedportrange protocol=tcp`). Pick other host ports:
+```bash
+API_PORT=18080 IDP_PORT=18081 docker compose up --build -d
+curl http://localhost:18080/health
+```
+(The browser OIDC login still redirects to `localhost:8081/authorize`; the score, consent and B2B
+endpoints work fine on the remapped ports.)
+
+**Migration "already exists" / dirty version** with an old `postgres_data` volume: migrations are
+idempotent, so clear the dirty flag and re-run:
+```bash
+docker compose run --rm migrate -path=/migrations "-database=postgres://fayda_admin:fayda_password@postgres:5432/faydapay?sslmode=disable" force 1
+docker compose up -d
+```
 
 Try it:
 ```bash

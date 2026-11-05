@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
 
   # ── Secret Manager ────────────────────────────────────────────────────────────
@@ -60,7 +58,7 @@ services:
   # Seeds the private key into Vault KV. Re-run safe (idempotent upsert).
   # Note: In production this is replaced by a proper Vault provisioner.
   vault-seed:
-    image: golang:1.22-alpine
+    image: golang:1.25-alpine
     container_name: faydapay-vault-seed
     depends_on:
       vault:
@@ -81,12 +79,13 @@ services:
       dockerfile: Dockerfile
     container_name: faydapay-api
     ports:
-      - "8080:8080"   # REST API
-      - "8081:8081"   # Fayda OIDC Simulator (active when FAYDA_MODE=simulator)
+      # Host ports are overridable (e.g. API_PORT=18080 IDP_PORT=18081 when Windows reserves 8000-8099)
+      - "${API_PORT:-8080}:8080"   # REST API
+      - "${IDP_PORT:-8081}:8081"   # Fayda OIDC Simulator (active when FAYDA_MODE=simulator)
     environment:
       FAYDA_MODE: "simulator"
       FAYDA_CLIENT_ID: "faydapay_mobile_001"
-      FAYDA_REDIRECT_URI: "http://localhost:8080/v1/auth/callback"
+      FAYDA_REDIRECT_URI: "http://localhost:${API_PORT:-8080}/v1/auth/callback"
       # DB — point to the postgres service name (Docker DNS resolves 'postgres' → container IP)
       DB_HOST: "postgres"
       DB_PORT: "5432"

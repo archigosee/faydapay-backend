@@ -7,4 +7,4 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 -- Optimized for frequent OIDC based lookups
-CREATE INDEX idx_users_fayda_sub ON users(fayda_sub);
+CREATE INDEX IF NOT EXISTS idx_users_fayda_sub ON users(fayda_sub);

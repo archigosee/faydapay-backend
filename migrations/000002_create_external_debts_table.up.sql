@@ -10,5 +10,5 @@ CREATE TABLE IF NOT EXISTS external_debts (
         REFERENCES users(fayda_sub) ON DELETE CASCADE
 );
 
-CREATE INDEX idx_debts_fayda_sub ON external_debts(fayda_sub);
-CREATE INDEX idx_debts_bank_id ON external_debts(bank_id);
+CREATE INDEX IF NOT EXISTS idx_debts_fayda_sub ON external_debts(fayda_sub);
+CREATE INDEX IF NOT EXISTS idx_debts_bank_id ON external_debts(bank_id);
