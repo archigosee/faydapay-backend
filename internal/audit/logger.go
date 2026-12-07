@@ -47,8 +47,8 @@ func (a *AuditLogger) Log(ctx context.Context, eventType EventType, actorID, tar
 	_, err := a.db.ExecContext(ctx, query, eventType, actorID, targetID, payloadBytes, ip, time.Now())
 	if err != nil {
 		// CRITICAL: If audit fails, we must log to stderr at minimum
-		log.Printf("🚨 AUDIT FAILURE: Failed to persist log! Error: %v | Event: %s", err, eventType)
+		log.Printf("[audit] FAILED to persist %s: %v", eventType, err)
 	} else {
-		log.Printf("📝 [AUDIT] %s | Actor: %s | Target: %s", eventType, actorID, targetID)
+		log.Printf("[audit] %s actor=%s target=%s", eventType, actorID, targetID)
 	}
 }

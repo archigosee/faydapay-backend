@@ -18,7 +18,7 @@ type B2BService struct {
 }
 
 func (s *B2BService) VerifyUser(ctx context.Context, req domain.VerificationRequest) (*domain.VerificationResponse, error) {
-	// 1. [GOLDEN FEATURE 2] Consent-as-a-Service Check (Bridge 2030)
+	// 1. The bank needs the citizen's consent before it sees anything.
 	// Banks cannot query unless the user has actively approved access.
 	// We use "Client-Initiated Backchannel Authentication" (CIBA) logic.
 
@@ -55,14 +55,14 @@ func (s *B2BService) VerifyUser(ctx context.Context, req domain.VerificationRequ
 		return &domain.VerificationResponse{Verified: false, Recommendation: "USER_NOT_FOUND"}, nil
 	}
 
-	// 2. [UPDATED] Fetch the full Risk Profile (Score + Global Debt)
+	// 3. Full risk profile: score plus debt reported by every bank
 	riskProfile, err := s.RiskAggregator.Assess(ctx, req.FaydaSub)
 	if err != nil {
 		log.Printf("Error calculating risk for user %s: %v", req.FaydaSub, err)
 		return nil, err
 	}
 
-	// 3. Log the Billable Event (Article 50 Compliance & Revenue Tracking)
+	// 4. Log the billable event (each verification is a paid call)
 	log.Printf("[REVENUE] Billable Verification: Bank %s checked User %s | Fee: 10 ETB", req.BankID, req.FaydaSub)
 
 	return &domain.VerificationResponse{

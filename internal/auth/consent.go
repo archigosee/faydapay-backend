@@ -23,8 +23,8 @@ func NewConsentService(db *sql.DB, audit *audit.AuditLogger) *ConsentService {
 func (s *ConsentService) CheckConsent(ctx context.Context, bankID, faydaSub string) (bool, error) {
 	query := `
 		SELECT 1 FROM consent_requests
-		WHERE bank_id = $1 AND fayda_sub = $2 
-		AND status = 'APPROVED' 
+		WHERE bank_id = $1 AND fayda_sub = $2
+		AND status = 'APPROVED'
 		AND expires_at > NOW()
 	`
 	var exists int
@@ -61,7 +61,7 @@ func (s *ConsentService) RequestConsent(ctx context.Context, bankID, faydaSub st
 
 	// 3. Trigger "Push Notification" (Simulated via Log/Event)
 	// In a real system, this calls Firebase Cloud Messaging (FCM)
-	log.Printf("📲 [CIBA] Sending PUSH to User %s: 'Bank %s requests access. Approve?'", faydaSub, bankID)
+	log.Printf("[CIBA] push to %s: bank %s requests access", faydaSub, bankID)
 
 	s.audit.Log(ctx, "CONSENT_REQUESTED", bankID, faydaSub, map[string]interface{}{"consent_id": id}, nil)
 	return id, nil

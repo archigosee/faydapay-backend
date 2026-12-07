@@ -13,7 +13,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5" // [NEW] Added for Admin Auth
+	"github.com/golang-jwt/jwt/v5" // admin console session tokens
 
 	"github.com/archigosee/faydapay-backend/internal/audit"
 	"github.com/archigosee/faydapay-backend/internal/auth"
@@ -35,10 +35,10 @@ func main() {
 		log.Println("No .env file found; assuming environment variables are injected")
 	}
 
-	// [FAYDA SIMULATOR] Launch local IdP if configured
+	// FAYDA_MODE=simulator: run a local OIDC provider with fake citizens
 	// This allows full OIDC demos without needing internet access or NIDP keys
 	if os.Getenv("FAYDA_MODE") == "simulator" {
-		log.Println("🎭 Launching Fayda OIDC Simulator on port 8081...")
+		log.Println("starting Fayda OIDC simulator on :8081")
 		sim, err := idp.NewOIDCSimulator("http://localhost:8081")
 		if err != nil {
 			log.Fatalf("Failed to start simulator: %v", err)
@@ -59,7 +59,7 @@ func main() {
 		os.Setenv("FAYDA_AUTH_URL", "http://localhost:8081/authorize")
 		os.Setenv("FAYDA_TOKEN_URL", "http://localhost:8081/token")
 		os.Setenv("FAYDA_USERINFO_URL", "http://localhost:8081/userinfo")
-		log.Println("✅ Environment re-routed to Mock IdP")
+		log.Println("FAYDA_MODE=simulator: OIDC endpoints point at the local simulator")
 	}
 
 	// Initialize Vault client for secret management
@@ -105,24 +105,24 @@ func main() {
 		os.Getenv("POSTGRES_DB"),
 	)
 
-	// [NEW] Initialize Raw DB connection first for AuditLogger
+	// The audit logger needs its own *sql.DB, so open it before the storage layer.
 	rawDB, err := sql.Open("postgres", connStr)
 	if err != nil {
-		log.Fatalf("❌ Raw DB Connection Failed: %v", err)
+		log.Fatalf("open postgres (audit connection): %v", err)
 	}
 	auditLogger := audit.NewAuditLogger(rawDB)
 
 	// Inject AuditLogger into Repository
 	userRepo, err := storage.NewPostgresRepo(connStr, auditLogger)
 	if err != nil {
-		log.Fatalf("❌ Database Connection Failed: %v", err)
+		log.Fatalf("connect postgres: %v", err)
 	}
-	log.Println("✅ Connected to PostgreSQL Database & Audit Log")
+	log.Println("connected to postgres; audit log ready")
 
-	// [GOLDEN FEATURE 1] Data Janitor (Article 50 Compliance)
+	// Data janitor: PII retention rules (PDPP Art. 50)
 	janitor := compliance.NewDataJanitor(rawDB, auditLogger)
 	janitor.StartScheduler(context.Background())
-	log.Println("🧹 Data Janitor Service Started (Two-Tier Retention Active)")
+	log.Println("data janitor scheduled (redact after 5y, purge after 10y)")
 
 	// Initialize Credit Scoring Engine
 	// Initialize Credit Scoring Engine
@@ -166,7 +166,7 @@ func main() {
 		}
 	})
 
-	// [PHASE 7] Observability Endpoints (Production Health)
+	// Health and metrics endpoints
 
 	// GET /health - Liveness Check
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
@@ -233,7 +233,7 @@ func main() {
 			return
 		}
 
-		// [UPDATED] Now returns full RiskProfile including global debt
+		// Returns the full RiskProfile, including debt reported by other banks
 		riskProfile, err := riskAggregator.Assess(r.Context(), sub)
 		if err != nil {
 			log.Printf("Risk Assessment Error: %v", err)
@@ -267,7 +267,7 @@ func main() {
 			return
 		}
 
-		// [GOLDEN FEATURE 3] Operational Risk Monitoring (Basel III)
+		// Operational risk check on every bank call (velocity + projected loss)
 		// Track velocity and potential loss
 		// For MVP, we assume a standard loan amount (e.g. 5000) if not specified,
 		// but verification itself doesn't have an amount. We monitor the *request* itself as an event.
@@ -283,7 +283,7 @@ func main() {
 		}
 	})
 
-	// [GOLDEN FEATURE 3] Admin Dashboard API
+	// Admin API
 	// GET /v1/admin/run-janitor (Manual Trigger)
 	mux.HandleFunc("/v1/admin/run-janitor", func(w http.ResponseWriter, r *http.Request) {
 		janitor.RunTwoTierCleanup(r.Context())
@@ -304,7 +304,7 @@ func main() {
 		json.NewEncoder(w).Encode(report)
 	})
 
-	// [NEW] Bank Integration API (The "Universal Ledger")
+	// Bank integration API: the cross-bank debt registry
 	// Allows banks to report loans and query the global debt registry
 
 	// POST /v1/bank/report-loan
@@ -360,11 +360,11 @@ func main() {
 		json.NewEncoder(w).Encode(debts)
 	})
 
-	// [PHASE 7] Admin Console (Dogfooding Auth)
+	// Admin console (signs in through the same Fayda OIDC flow)
 
 	// GET /admin/login
 	mux.HandleFunc("/admin/login", func(w http.ResponseWriter, r *http.Request) {
-		// [FIX] Set the CSRF cookie so callback accepts the state
+		// Set the state cookie so the callback can check it (CSRF)
 		http.SetCookie(w, &http.Cookie{
 			Name:     "oauth_state",
 			Value:    "admin_login",
@@ -382,7 +382,7 @@ func main() {
 		http.Redirect(w, r, authURL, http.StatusTemporaryRedirect)
 	})
 
-	// [PHASE 7] Admin Console (Dogfooding Auth)
+	// Admin console (signs in through the same Fayda OIDC flow)
 
 	// GET /admin/dashboard - Protected by JWT Role Check
 	mux.HandleFunc("/admin/dashboard", func(w http.ResponseWriter, r *http.Request) {
@@ -429,7 +429,7 @@ func main() {
 		tmpl.Execute(w, data)
 	})
 
-	// [GOLDEN FEATURE 2] Consent API Handlers (Mobile App)
+	// Consent API, used by the mobile app
 
 	// GET /v1/user/consent/pending?sub=...
 	mux.HandleFunc("/v1/user/consent/pending", func(w http.ResponseWriter, r *http.Request) {
@@ -511,7 +511,7 @@ func main() {
 		}
 
 		// 3. Fetch real user data from Fayda
-		faydaUser, err := oidcService.GetUserInfo(r.Context(), token.AccessToken) // [FIX] Extract AccessToken string
+		faydaUser, err := oidcService.GetUserInfo(r.Context(), token.AccessToken)
 		if err != nil {
 			log.Printf("User Info Error: %v", err)
 			http.Error(w, "Failed to fetch profile", http.StatusInternalServerError)
@@ -591,7 +591,7 @@ func main() {
 	// Compliance: Ensure 100% of requests are logged
 	secureHandler := transport.RecoveryMiddleware(transport.LoggingMiddleware(mux))
 
-	log.Println("🚀 FaydaPay Backend Hardened & Starting on :8080...")
+	log.Println("faydapay-api listening on :8080")
 	log.Fatal(http.ListenAndServe(":8080", secureHandler))
 }
 

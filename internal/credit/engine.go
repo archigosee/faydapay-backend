@@ -8,7 +8,7 @@ import (
 
 	"github.com/archigosee/faydapay-backend/internal/audit"
 	"github.com/archigosee/faydapay-backend/internal/domain"
-	"golang.org/x/sync/errgroup" // The "Senior" way to handle parallel tasks
+	"golang.org/x/sync/errgroup"
 )
 
 type ScoreEngine struct {
@@ -81,7 +81,7 @@ func (e *ScoreEngine) DisburseLoan(ctx context.Context, sub string, amount float
 		return fmt.Errorf("loan amount %.2f ETB exceeds credit limit %.2f ETB", amount, profile.CreditLimit)
 	}
 
-	// 2. [MOCK] Call Telebirr/M-Pesa API for disbursement
+	// 2. Disbursement is mocked; a real build would call the Telebirr / M-Pesa API here
 	log.Printf("[DISBURSEMENT] Sending %.2f ETB to user %s via Telebirr...", amount, sub)
 
 	// 3. Audit Log (Proclamation 1321 compliance)
