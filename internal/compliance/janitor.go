@@ -38,7 +38,7 @@ func (j *DataJanitor) StartScheduler(ctx context.Context) {
 
 // RunTwoTierCleanup orchestrates the PDPP Art. 50 & NBE 1360/2025 compliance
 func (j *DataJanitor) RunTwoTierCleanup(ctx context.Context) {
-	log.Println("🧹 [JANITOR] Starting Compliance Cleanup...")
+	log.Println("[janitor] retention cleanup started")
 
 	// Tier 1: 5-Year Redaction (Hide PII, keep transaction hash)
 	redactedCount, err := j.redactOldRecords(ctx)
@@ -52,15 +52,15 @@ func (j *DataJanitor) RunTwoTierCleanup(ctx context.Context) {
 		log.Printf("Error in Tier 2 Cleanup: %v", err)
 	}
 
-	log.Printf("✅ [JANITOR] Cleanup Complete. Redacted: %d, Purged: %d", redactedCount, purgedCount)
+	log.Printf("[janitor] done: redacted=%d purged=%d", redactedCount, purgedCount)
 }
 
 func (j *DataJanitor) redactOldRecords(ctx context.Context) (int64, error) {
 	// Logic: Find users inactive for 5 years
 	query := `
-		UPDATE users 
+		UPDATE users
 		SET full_name = 'REDACTED', data_state = 'REDACTED'
-		WHERE verified_at < NOW() - INTERVAL '5 years' 
+		WHERE verified_at < NOW() - INTERVAL '5 years'
 		AND data_state != 'REDACTED'
 	`
 	res, err := j.db.ExecContext(ctx, query)
@@ -79,7 +79,7 @@ func (j *DataJanitor) purgeAncientRecords(ctx context.Context) (int64, error) {
 	// Logic: Hard delete users inactive for 10 years
 	// In a real system, we'd archive the hash to verify audit trails before this delete.
 	query := `
-		DELETE FROM users 
+		DELETE FROM users
 		WHERE verified_at < NOW() - INTERVAL '10 years'
 	`
 	res, err := j.db.ExecContext(ctx, query)

@@ -5,7 +5,7 @@ type Citizen struct {
 	Name      string `json:"name"`
 	BirthDate string `json:"birthdate"`
 	Gender    string `json:"gender"`
-	Role      string `json:"role"` // [NEW] Compliance: RBAC
+	Role      string `json:"role"` // RBAC: CITIZEN or FIN_ADMIN
 	// Score hint (used only by simulator UI — not stored in real eSignet)
 	ScoreHint string `json:"score_hint,omitempty"`
 }

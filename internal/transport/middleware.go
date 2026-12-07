@@ -14,7 +14,7 @@ func LoggingMiddleware(next http.Handler) http.Handler {
 		// Process the request
 		next.ServeHTTP(w, r)
 
-		// [AUDIT] Log the details required for regulatory compliance
+		// Log what the audit trail needs: method, path, latency and client IP
 		log.Printf(
 			"METHOD: %s | PATH: %s | DURATION: %v | IP: %s",
 			r.Method,
