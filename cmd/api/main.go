@@ -34,6 +34,7 @@ func main() {
 	if err := godotenv.Load(); err != nil {
 		log.Println("No .env file found; assuming environment variables are injected")
 	}
+	adminSessionKey = loadAdminSessionKey()
 
 	// FAYDA_MODE=simulator: run a local OIDC provider with fake citizens
 	// This allows full OIDC demos without needing internet access or NIDP keys
@@ -284,15 +285,19 @@ func main() {
 	})
 
 	// Admin API
-	// GET /v1/admin/run-janitor (Manual Trigger)
-	mux.HandleFunc("/v1/admin/run-janitor", func(w http.ResponseWriter, r *http.Request) {
+	// POST /v1/admin/run-janitor (manual trigger)
+	mux.HandleFunc("/v1/admin/run-janitor", requireAdmin(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		janitor.RunTwoTierCleanup(r.Context())
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("Janitor Cycle Complete"))
-	})
+	}))
 
 	// GET /v1/admin/risk-matrix (Basel III Reporting)
-	mux.HandleFunc("/v1/admin/risk-matrix", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v1/admin/risk-matrix", requireAdmin(func(w http.ResponseWriter, r *http.Request) {
 		// In a real app, this would return aggregated stats.
 		// For MVP, we'll return a static "Green" report to prove the endpoint works.
 		report := map[string]interface{}{
@@ -302,7 +307,7 @@ func main() {
 			"compliance_level":     "TIER_1",
 		}
 		json.NewEncoder(w).Encode(report)
-	})
+	}))
 
 	// Bank integration API: the cross-bank debt registry
 	// Allows banks to report loans and query the global debt registry
@@ -382,38 +387,14 @@ func main() {
 		http.Redirect(w, r, authURL, http.StatusTemporaryRedirect)
 	})
 
-	// Admin console (signs in through the same Fayda OIDC flow)
-
-	// GET /admin/dashboard - Protected by JWT Role Check
+	// GET /admin/dashboard: needs a signed admin session (see admin_session.go)
 	mux.HandleFunc("/admin/dashboard", func(w http.ResponseWriter, r *http.Request) {
 		log.Println("[DEBUG] /admin/dashboard accessed")
 
-		cookie, err := r.Cookie("fayda_admin_token")
-		if err != nil {
-			log.Printf("[DEBUG] No admin cookie found: %v", err)
+		if _, err := adminFromRequest(r); err != nil {
+			log.Printf("[WARN] admin dashboard: %v", err)
+			http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: "", MaxAge: -1, Path: "/"})
 			http.Redirect(w, r, "/admin/login", http.StatusFound)
-			return
-		}
-
-		if cookie.Value == "" {
-			log.Println("[DEBUG] Admin cookie empty")
-			http.Redirect(w, r, "/admin/login", http.StatusFound)
-			return
-		}
-
-		// Verify the JWT role claim — don't just trust cookie existence
-		claims, err := extractClaims(cookie.Value)
-		if err != nil {
-			log.Printf("[WARN] Admin dashoard: invalid token in cookie: %v", err)
-			// Clear the bad cookie
-			http.SetCookie(w, &http.Cookie{Name: "fayda_admin_token", Value: "", MaxAge: -1, Path: "/"})
-			http.Redirect(w, r, "/admin/login", http.StatusFound)
-			return
-		}
-		role, _ := claims["role"].(string)
-		if role != "FIN_ADMIN" {
-			log.Printf("[WARN] Admin dashboard access denied — role: %s", role)
-			http.Error(w, "Access Denied", http.StatusForbidden)
 			return
 		}
 
@@ -539,11 +520,17 @@ func main() {
 				return
 			}
 
-			// Set Admin Cookie — httpOnly, SameSite Strict, 8-hour session
-			log.Println("[DEBUG] Role OK. Setting cookie and redirecting.")
+			// The ID token came straight from the token endpoint, so its role claim is
+			// trusted once, here. The cookie gets our own signed session, not the ID token.
+			session, err := newAdminSession(faydaUser.Sub)
+			if err != nil {
+				log.Printf("[ERROR] admin session: %v", err)
+				http.Error(w, "Could not start admin session", http.StatusInternalServerError)
+				return
+			}
 			http.SetCookie(w, &http.Cookie{
-				Name:     "fayda_admin_token",
-				Value:    token.IDToken, // Store ID token (contains role claim) not opaque access token
+				Name:     adminCookie,
+				Value:    session,
 				Path:     "/",
 				MaxAge:   8 * 60 * 60, // 8 hours
 				HttpOnly: true,
@@ -604,7 +591,8 @@ func generateRandomState() (string, error) {
 	return base64.URLEncoding.EncodeToString(b), nil
 }
 
-// extractClaims is a helper to see inside the JWT (MVP-safe only)
+// extractClaims decodes a JWT without checking its signature. Only use it on a
+// token received directly from the IdP's token endpoint (see the admin callback).
 func extractClaims(tokenStr string) (jwt.MapClaims, error) {
 	// Parse without verifying signature for internal logic checks (Signature already verified by ExchangeCodeForToken if using real lib)
 	// But our OIDCService just returns the string.
