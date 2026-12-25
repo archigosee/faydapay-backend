@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAuthorizeEndpoint(t *testing.T) {
@@ -76,5 +77,79 @@ func TestTokenEndpoint(t *testing.T) {
 	}
 	if resp["id_token"] == nil {
 		t.Error("Missing id_token")
+	}
+}
+
+// signIn exchanges a simulator code and returns the access token.
+func signIn(t *testing.T, sim *OIDCSimulator, code string) string {
+	t.Helper()
+	form := url.Values{"code": {code}, "client_id": {"test"}}
+	req := httptest.NewRequest(http.MethodPost, "/token", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	sim.TokenEndpoint(rr, req)
+
+	var resp struct {
+		AccessToken string `json:"access_token"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil || resp.AccessToken == "" {
+		t.Fatalf("no access token for %s (status %d, err %v)", code, rr.Code, err)
+	}
+	return resp.AccessToken
+}
+
+func userInfo(sim *OIDCSimulator, authorization string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "/userinfo", nil)
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
+	rr := httptest.NewRecorder()
+	sim.UserInfoEndpoint(rr, req)
+	return rr
+}
+
+func TestUserInfoReturnsTheCitizenWhoSignedIn(t *testing.T) {
+	sim, err := NewOIDCSimulator("http://localhost:8081")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Sign everyone in first, so a token must keep its own citizen.
+	tokens := map[string]string{}
+	for code, sub := range MockCodeMap {
+		tokens[sub] = signIn(t, sim, code)
+	}
+
+	for sub, token := range tokens {
+		rr := userInfo(sim, "Bearer "+token)
+		var got struct {
+			Sub  string `json:"sub"`
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+			t.Fatalf("%s: status %d, %v", sub, rr.Code, err)
+		}
+		if got.Sub != sub || got.Name != MockCitizens[sub].Name {
+			t.Errorf("signed in as %s, userinfo returned %+v", sub, got)
+		}
+	}
+}
+
+func TestUserInfoRejectsBadTokens(t *testing.T) {
+	sim, err := NewOIDCSimulator("http://localhost:8081")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expired := signIn(t, sim, "mock_auth_code_for_dawit")
+	sim.grants[expired] = grant{sub: "fayda_7755_3322", expires: time.Now().Add(-time.Minute)}
+
+	for name, header := range map[string]string{
+		"missing": "",
+		"unknown": "Bearer not-a-token",
+		"expired": "Bearer " + expired,
+	} {
+		if rr := userInfo(sim, header); rr.Code != http.StatusUnauthorized {
+			t.Errorf("%s token: got %d, want 401", name, rr.Code)
+		}
 	}
 }

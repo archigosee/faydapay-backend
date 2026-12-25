@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"strings"
+	"sync"
 	"time"
 
 	"crypto/rand"
@@ -14,9 +16,20 @@ import (
 	"github.com/google/uuid"
 )
 
+// accessTokenTTL is how long a simulated access token works at /userinfo.
+const accessTokenTTL = time.Hour
+
 type OIDCSimulator struct {
 	PrivateKey *rsa.PrivateKey
 	Issuer     string
+
+	mu     sync.Mutex
+	grants map[string]grant // access token -> who signed in
+}
+
+type grant struct {
+	sub     string
+	expires time.Time
 }
 
 func NewOIDCSimulator(issuer string) (*OIDCSimulator, error) {
@@ -30,7 +43,38 @@ func NewOIDCSimulator(issuer string) (*OIDCSimulator, error) {
 	return &OIDCSimulator{
 		PrivateKey: privateKey,
 		Issuer:     issuer,
+		grants:     make(map[string]grant),
 	}, nil
+}
+
+// issueAccessToken returns an opaque token and remembers which citizen it is for.
+func (s *OIDCSimulator) issueAccessToken(sub string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := time.Now()
+	for token, g := range s.grants {
+		if now.After(g.expires) {
+			delete(s.grants, token)
+		}
+	}
+
+	token := uuid.New().String()
+	s.grants[token] = grant{sub: sub, expires: now.Add(accessTokenTTL)}
+	return token
+}
+
+// citizenForToken looks up the citizen an access token was issued to.
+func (s *OIDCSimulator) citizenForToken(token string) (Citizen, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	g, ok := s.grants[token]
+	if !ok || time.Now().After(g.expires) {
+		return Citizen{}, false
+	}
+	citizen, ok := MockCitizens[g.sub]
+	return citizen, ok
 }
 
 func (s *OIDCSimulator) GenerateIDToken(citizen Citizen, clientID string) (string, error) {
@@ -50,7 +94,7 @@ func (s *OIDCSimulator) GenerateIDToken(citizen Citizen, clientID string) (strin
 
 // ─── HTTP Handlers ────────────────────────────────────────────────────────────
 
-// AuthorizeEndpoint renders the Fayda-branded citizen selection UI.
+// AuthorizeEndpoint renders the demo citizen selection page.
 // In production this is replaced by the real eSignet biometric PIN page.
 //
 // GET /authorize?client_id=...&redirect_uri=...&state=...&scope=...
@@ -65,7 +109,7 @@ func (s *OIDCSimulator) AuthorizeEndpoint(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Render the Fayda-branded login page.
+	// Render the demo sign-in page.
 	// The HTML form buttons call back to /authorize with an extra ?confirm=<code> param.
 	tmpl, err := template.ParseFiles("web/templates/simulator_login.html")
 	if err != nil {
@@ -118,9 +162,9 @@ func (s *OIDCSimulator) TokenEndpoint(w http.ResponseWriter, r *http.Request) {
 
 	// The access token is an opaque UUID; the ID token is the signed JWT.
 	resp := map[string]interface{}{
-		"access_token": uuid.New().String(),
+		"access_token": s.issueAccessToken(citizen.Sub),
 		"token_type":   "Bearer",
-		"expires_in":   3600,
+		"expires_in":   int(accessTokenTTL.Seconds()),
 		"id_token":     idToken,
 	}
 
@@ -131,14 +175,19 @@ func (s *OIDCSimulator) TokenEndpoint(w http.ResponseWriter, r *http.Request) {
 // UserInfoEndpoint mocks the OIDC userinfo endpoint.
 // GET /userinfo  (Authorization: Bearer <access_token>)
 //
-// A production implementation would look up the access token to find the user.
-// The simulator returns Abebe by default since the access token is opaque/random.
-//
-// NOTE: For proper multi-citizen testing, store a token→sub mapping in the
-// TokenEndpoint and look it up here. Tracked for Phase 2 enhancement.
+// Returns the citizen the access token was issued to, or 401 for a missing,
+// unknown or expired token.
 func (s *OIDCSimulator) UserInfoEndpoint(w http.ResponseWriter, r *http.Request) {
-	// Default to Abebe for now; see NOTE above for the improvement path.
-	citizen := MockCitizens["fayda_8822_9911"]
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		http.Error(w, "Missing bearer token", http.StatusUnauthorized)
+		return
+	}
+	citizen, ok := s.citizenForToken(token)
+	if !ok {
+		http.Error(w, "Unknown or expired access token", http.StatusUnauthorized)
+		return
+	}
 
 	resp := map[string]interface{}{
 		"sub":       citizen.Sub,
