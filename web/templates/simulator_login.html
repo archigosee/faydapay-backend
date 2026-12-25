@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Fayda ID — Secure Login</title>
+    <title>FaydaPay demo sign-in</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <style>
@@ -93,12 +93,12 @@
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            background: rgba(244, 178, 35, 0.15);
-            border: 1px solid rgba(244, 178, 35, 0.4);
-            color: #92620A;
-            font-size: 12px;
-            font-weight: 600;
-            padding: 4px 12px;
+            background: #FFE9A8;
+            border: 2px solid var(--gold);
+            color: #5C3D00;
+            font-size: 14px;
+            font-weight: 700;
+            padding: 8px 16px;
             border-radius: 20px;
             margin-top: 10px;
             text-transform: uppercase;
@@ -333,10 +333,6 @@
             line-height: 1.8;
         }
 
-        .flag {
-            font-size: 16px;
-        }
-
         /* ── Loading overlay ── */
         .loading-overlay {
             display: none;
@@ -383,7 +379,7 @@
     <!-- Loading overlay shown during auth redirect -->
     <div class="loading-overlay" id="loading">
         <div class="spinner"></div>
-        <div class="loading-text">Authenticating with Fayda…</div>
+        <div class="loading-text">Signing in to the demo…</div>
     </div>
 
     <!-- Header -->
@@ -395,64 +391,64 @@
                         d="M12 2L3 6v6c0 5.25 3.75 10.15 9 11.35C17.25 22.15 21 17.25 21 12V6L12 2zm0 10h7c-.53 4.13-3.28 7.79-7 8.94V12H5V7.4l7-3.11V12z" />
                 </svg>
             </div>
-            <div class="logo-text">FAYDA <span>ID</span></div>
+            <div class="logo-text">FaydaPay <span>demo</span></div>
         </div>
-        <div class="header-subtitle">National ID Program of Ethiopia — eSignet Portal</div>
-        <div class="sim-badge">Simulator Mode</div>
+        <div class="header-subtitle">Demo sign-in. Not a government site.</div>
+        <div class="sim-badge">Simulator: test data only</div>
     </div>
 
     <!-- Login Card -->
     <div class="card">
-        <div class="card-title">Choose an identity to authenticate</div>
+        <div class="card-title">Choose a test person to sign in as</div>
         <div class="card-desc">
-            In production this page is replaced by the official eSignet biometric PIN screen.
-            Select a test citizen to continue to FaydaPay.
+            This page stands in for the real Fayda sign-in, so the demo works without real IDs.
+            These are test records, not real people. Never enter real ID details.
         </div>
 
         <div class="citizen-list">
-            <!-- Citizen 1: Abebe Bikila — standard citizen with good score -->
+            <!-- Citizen 1: Abebe Bikila — standard citizen -->
             <button class="citizen-btn"
                 onclick="authenticate('{{.ClientID}}', '{{.RedirectURI}}', '{{.State}}', 'mock_auth_code_for_abebe')">
                 <div class="avatar avatar-green">AB</div>
                 <div class="citizen-info">
                     <div class="citizen-name">Abebe Bikila</div>
-                    <div class="citizen-meta">ID: ****-8822-9911 · Score: ~680 · M · 1990</div>
+                    <div class="citizen-meta">ID: ****-8822-9911 · M · 1990</div>
                 </div>
                 <span class="role-badge badge-citizen">Citizen</span>
                 <span class="arrow">›</span>
             </button>
 
-            <!-- Citizen 2: Selamawit Tesfaye — female citizen, medium score -->
+            <!-- Citizen 2: Selamawit Tesfaye — standard citizen -->
             <button class="citizen-btn"
                 onclick="authenticate('{{.ClientID}}', '{{.RedirectURI}}', '{{.State}}', 'mock_auth_code_for_selamawit')">
                 <div class="avatar avatar-purple">ST</div>
                 <div class="citizen-info">
                     <div class="citizen-name">Selamawit Tesfaye</div>
-                    <div class="citizen-meta">ID: ****-4433-2211 · Score: ~520 · F · 1995</div>
+                    <div class="citizen-meta">ID: ****-4433-2211 · F · 1995</div>
                 </div>
                 <span class="role-badge badge-citizen">Citizen</span>
                 <span class="arrow">›</span>
             </button>
 
-            <!-- Citizen 3: Dawit Mulugeta — new user, building credit -->
+            <!-- Citizen 3: Dawit Mulugeta — standard citizen -->
             <button class="citizen-btn"
                 onclick="authenticate('{{.ClientID}}', '{{.RedirectURI}}', '{{.State}}', 'mock_auth_code_for_dawit')">
                 <div class="avatar avatar-blue">DM</div>
                 <div class="citizen-info">
                     <div class="citizen-name">Dawit Mulugeta</div>
-                    <div class="citizen-meta">ID: ****-7755-3322 · Score: ~350 · M · 2000</div>
+                    <div class="citizen-meta">ID: ****-7755-3322 · M · 2000</div>
                 </div>
                 <span class="role-badge badge-citizen">Citizen</span>
                 <span class="arrow">›</span>
             </button>
 
-            <!-- Citizen 4: Tigist Haile — high-score borrower -->
+            <!-- Citizen 4: Tigist Haile — standard citizen -->
             <button class="citizen-btn"
                 onclick="authenticate('{{.ClientID}}', '{{.RedirectURI}}', '{{.State}}', 'mock_auth_code_for_tigist')">
                 <div class="avatar avatar-amber">TH</div>
                 <div class="citizen-info">
                     <div class="citizen-name">Tigist Haile</div>
-                    <div class="citizen-meta">ID: ****-6644-1100 · Score: ~820 · F · 1988</div>
+                    <div class="citizen-meta">ID: ****-6644-1100 · F · 1988</div>
                 </div>
                 <span class="role-badge badge-citizen">Citizen</span>
                 <span class="arrow">›</span>
@@ -465,7 +461,7 @@
                 onclick="authenticate('{{.ClientID}}', '{{.RedirectURI}}', '{{.State}}', 'mock_auth_code_for_admin')">
                 <div class="avatar avatar-red">KN</div>
                 <div class="citizen-info">
-                    <div class="citizen-name">Kalkidan (NBE Audit Officer)</div>
+                    <div class="citizen-name">Kalkidan (demo admin)</div>
                     <div class="citizen-meta">ID: ****-admin-001 · FIN_ADMIN · F · 1985</div>
                 </div>
                 <span class="role-badge badge-admin">FIN_ADMIN</span>
@@ -482,10 +478,8 @@
 
     <!-- Footer -->
     <div class="footer">
-        <span class="flag">🇪🇹</span><br>
-        National Identity Program of Ethiopia<br>
-        Powered by MOSIP eSignet · NBE Regulated<br>
-        <span style="color:#D1D5DB">Simulator v2 — Development Only</span>
+        FaydaPay is a portfolio project. It is not connected to or endorsed by<br>
+        Fayda, the National ID Program or the National Bank of Ethiopia.
     </div>
 
     <script>
